@@ -190,3 +190,18 @@ Residual gates: actual database role/pool/transaction identity and service crede
 Validation scope: ten-document context review, read-only current frontend inspection, official security documentation review, and read-only structural validation (JSON parsing, unique endpoint IDs, table and column consistency, reference line bounds, and Git working-tree check). Runtime DB/RLS/engine/provider/browser/voice/security/production-readiness NOT verified. Final counts/status supplied in handoff after checks.
 
 Next only after explicit Phase 2 approval: measure remaining allowance; implement FastAPI foundation -> actual Supabase security/Auth -> profile -> small reviewed official catalog -> deterministic eligibility -> grounded text/durable reset safety -> early end-to-end deployment. Add S2 automation/OCR/notifications only if time remains. Stop after Phase 1D.
+
+## Sprint 1 checkpoint: FastAPI foundation and Supabase database setup (2026-11-28)
+
+Entered on `main` at baseline `eb17cb8`. Completed backend sprint within budget:
+- **Environment & Dependencies:** Python 3.12 virtual environment at `backend/venv`, minimal pinned dependencies (`fastapi==0.115.6`, `uvicorn[standard]==0.34.0`, `pydantic==2.10.4`, `pydantic-settings==2.7.0`, `python-dotenv==1.0.1`, `httpx==0.28.1`, `pyjwt[crypto]==2.10.1`, `pytest==8.3.4`, `pytest-asyncio==0.25.0`). `pip check` verified clean (0 broken requirements).
+- **FastAPI Core & Endpoints:** Modular monolith application in `backend/app/` with typed settings (`config.py`), contract-conforming error handling (`errors.py`), Supabase Auth JWT verification and synthetic tokens (`auth.py`), CORS and pure ASGI `RequestIdMiddleware` (`main.py`), and health probes (`health.py`: `GET /api/v1/health/live` and `GET /api/v1/health/ready`).
+- **Supabase SQL Migrations:** Three ordered migrations in `backend/supabase/migrations/`:
+  - `001_core_identity_policy.sql`: Schema `benefo`, roles (`benefo_api`, `benefo_worker`, `benefo_guard`), T01-T11 (profiles, internal principals, session revocations, operation ledger, sources, snapshots, schemes, policy versions, evidence, requirements, reviews), circular FK constraints, immutable triggers, and RLS policies.
+  - `002_evaluations_conversations.sql`: T12-T14 (evaluations, conversations, messages), RLS owner policies.
+  - `003_processing_engagement.sql`: T15-T18 (ingestion runs, documents, jobs, notifications), private Storage bucket `citizen-documents`, and default-deny policies.
+- **Verification Evidence:**
+  - Pytest: 30 focused tests passed in 3.53s (test_auth.py, test_config.py, test_database_security.py, test_errors.py, test_health.py).
+  - Real database verification: All 18 tables, constraints, indexes, RLS two-user isolation, and private Storage bucket verified on live Supabase PostgreSQL using psycopg 3.2.3 with sslmode=verify-full.
+  - HTTP smoke test: Live Uvicorn server verified on port 8008 for live probe (200), ready probe (200), restricted DB check, root (200), and 404 error envelope.
+  - Auth verification: ES256 asymmetric validation verified with live Supabase JWKS, issuer, audience, and expiry enforcement.
