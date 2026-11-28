@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sys
 import pytest
@@ -51,3 +52,28 @@ async def client():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as ac:
         yield ac
+
+
+@pytest.fixture(autouse=True)
+async def enforce_test_timeout_and_environment(request):
+    """
+    1. Enforces strict 60-second per-test execution timeout.
+    2. Separates fast deterministic tests from live network tests:
+       Defaults to LLM_PROVIDER='mock' for fast offline tests,
+       switching to live provider for tests marked @pytest.mark.live_network.
+    """
+    settings = get_settings()
+    is_live = "live_network" in request.keywords
+    prev_provider = settings.LLM_PROVIDER
+    if not is_live:
+        settings.LLM_PROVIDER = "mock"
+    else:
+        settings.LLM_PROVIDER = "gemini"
+
+    try:
+        async with asyncio.timeout(60):
+            yield
+    except TimeoutError:
+        pytest.fail(f"Test '{request.node.name}' exceeded 60-second execution timeout.")
+    finally:
+        settings.LLM_PROVIDER = prev_provider

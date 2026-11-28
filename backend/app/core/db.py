@@ -42,7 +42,13 @@ def get_db_connection(user_id: Optional[str] = None, role: str = "benefo_api") -
         raise RuntimeError("Database connection URL is not configured.")
 
     ssl_kwargs = get_ssl_kwargs()
-    conn = psycopg.connect(url, autocommit=False, **ssl_kwargs)
+    conn = psycopg.connect(
+        url,
+        autocommit=False,
+        connect_timeout=10,
+        options="-c statement_timeout=15000",
+        **ssl_kwargs
+    )
     try:
         with conn.cursor() as cur:
             # Enforce restricted runtime role

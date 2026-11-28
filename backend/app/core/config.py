@@ -37,8 +37,8 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str = "gemini-3.6-flash"
     OPENAI_API_KEY: str = ""
     OPENAI_MODEL: str = "gpt-4o-mini"
-    LLM_TIMEOUT_SECONDS: float = 10.0
-    LLM_MAX_RETRIES: int = 2
+    LLM_TIMEOUT_SECONDS: float = 6.0
+    LLM_MAX_RETRIES: int = 1
 
     # Feature flags for enabled-dependency readiness
     ENABLED_FEATURES: List[str] = ["core", "ingestion", "voice"]

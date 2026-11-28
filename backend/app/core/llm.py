@@ -289,6 +289,12 @@ async def call_live_llm(
                         data = resp.json()
                         text_part = data["candidates"][0]["content"]["parts"][0]["text"]
                         return json.loads(text_part)
+                    elif resp.status_code == 429:
+                        logger.warning("Gemini API rate limit/quota reached (429). Degrading to fallback without retries.")
+                        return None
+                    elif resp.status_code in (400, 401, 403, 404):
+                        logger.warning("Gemini API non-retryable error: %d %s", resp.status_code, resp.text[:200])
+                        return None
                     else:
                         logger.warning("Gemini API error: %d %s", resp.status_code, resp.text[:200])
                 elif provider == "openai":
@@ -308,6 +314,9 @@ async def call_live_llm(
                         data = resp.json()
                         content = data["choices"][0]["message"]["content"]
                         return json.loads(content)
+                    elif resp.status_code in (400, 401, 403, 404, 429):
+                        logger.warning("OpenAI API non-retryable error: %d %s", resp.status_code, resp.text[:200])
+                        return None
                     else:
                         logger.warning("OpenAI API error: %d %s", resp.status_code, resp.text[:200])
         except Exception as e:

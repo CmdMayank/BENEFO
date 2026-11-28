@@ -77,7 +77,7 @@ def validate_url_security(url: str) -> None:
         _DNS_CACHE[hostname] = True
 
 
-async def safe_fetch_url(url: str, timeout_seconds: float = 8.0) -> Tuple[bytes, str, int]:
+async def safe_fetch_url(url: str, timeout_seconds: float = 5.0) -> Tuple[bytes, str, int]:
     """
     Safely fetches a remote URL enforcing:
     1. HTTPS-only scheme.

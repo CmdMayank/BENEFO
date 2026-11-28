@@ -101,6 +101,7 @@ async def test_llm_deterministic_fallback_preserves_safety():
 # 2. DYNAMIC SCHEME DISCOVERY TESTS
 # =====================================================================
 
+@pytest.mark.live_network
 @pytest.mark.asyncio
 async def test_dbt_bharat_dynamic_scheme_discovery_connector():
     """Verify dynamic discovery finds previously unregistered official schemes."""
@@ -298,6 +299,7 @@ def test_restricted_runtime_role_cannot_regain_admin_privileges():
 # 6. LIVE GEMINI 3.6 FLASH INTEGRATION & SCHEME COUNT RECONCILIATION
 # =====================================================================
 
+@pytest.mark.live_network
 @pytest.mark.asyncio
 async def test_live_gemini_multilingual_voice_chat(api_client):
     """Verify live Gemini integration through voice chat in English, Hindi, and Hinglish."""
@@ -352,6 +354,7 @@ async def test_live_gemini_multilingual_voice_chat(api_client):
         assert data_hinglish["isLiveAI"] is False
 
 
+@pytest.mark.live_network
 @pytest.mark.asyncio
 async def test_live_gemini_policy_extraction_and_unverified_candidate_safety():
     """Verify live structured policy extraction against canonical DSL v2 and never auto-publishes."""
