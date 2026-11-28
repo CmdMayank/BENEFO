@@ -21,6 +21,31 @@ from app.main import app
 get_settings.cache_clear()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def seed_demo_users():
+    """Ensure synthetic demo users exist in auth.users so foreign keys in benefo.profiles pass."""
+    url = os.getenv("SUPABASE_DB_URL") or os.getenv("DATABASE_URL")
+    if not url:
+        return
+    try:
+        import psycopg
+        from app.core.auth import DEMO_ADMIN_UUID, DEMO_CITIZEN_UUID
+        from app.core.db import get_ssl_kwargs
+        ssl_kwargs = get_ssl_kwargs()
+        with psycopg.connect(url, **ssl_kwargs) as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    INSERT INTO auth.users (id, aud, role, email, is_sso_user, is_anonymous)
+                    VALUES
+                        (%s, 'authenticated', 'authenticated', 'demo-citizen@benefo.in', false, false),
+                        (%s, 'authenticated', 'authenticated', 'demo-admin@benefo.in', false, false)
+                    ON CONFLICT (id) DO NOTHING;
+                """, (DEMO_CITIZEN_UUID, DEMO_ADMIN_UUID))
+            conn.commit()
+    except Exception as e:
+        print("Warning: could not seed demo users into auth.users:", e)
+
+
 @pytest.fixture
 async def client():
     transport = ASGITransport(app=app)

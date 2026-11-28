@@ -88,6 +88,42 @@ def main():
     assert "requestId" in data_404
     print(f"PASS: GET /api/v1/unknown-endpoint-test -> 404 Contract Envelope: {data_404}")
 
+    # Test 5: Scheme Catalog Listing
+    r_schemes = httpx.get(f"{base_url}/api/v1/schemes")
+    assert r_schemes.status_code == 200
+    schemes_data = r_schemes.json()
+    assert schemes_data["success"] is True
+    assert schemes_data["count"] >= 5
+    print(f"PASS: GET /api/v1/schemes -> 200 (Count: {schemes_data['count']})")
+
+    # Test 6: Scheme Detail & Checklist
+    r_detail = httpx.get(f"{base_url}/api/v1/schemes/pm-kisan")
+    assert r_detail.status_code == 200
+    print(f"PASS: GET /api/v1/schemes/pm-kisan -> 200 ({r_detail.json()['scheme']['name']})")
+
+    # Test 7: Eligibility Check
+    r_check = httpx.post(f"{base_url}/api/v1/eligibility/check", json={
+        "schemeId": "pm-kisan",
+        "profile": {
+            "fullName": "Smoke Test Farmer",
+            "dateOfBirth": "1980-01-01",
+            "hasCultivableLand": True,
+            "landHoldingAcres": 2.0,
+            "isIncomeTaxPayee": False,
+            "isGovernmentEmployee": False
+        }
+    })
+    assert r_check.status_code == 200
+    assert r_check.json()["status"] == "eligible"
+    print(f"PASS: POST /api/v1/eligibility/check -> 200 (Verdict: {r_check.json()['status']})")
+
+    # Test 8: Authenticated Dashboard
+    r_dash = httpx.get(f"{base_url}/api/v1/dashboard", headers={"Authorization": "Bearer mock-jwt-token-demo"})
+    assert r_dash.status_code == 200
+    assert r_dash.json()["success"] is True
+    assert r_dash.json()["approvedSchemeCount"] >= 5
+    print(f"PASS: GET /api/v1/dashboard -> 200 (Approved: {r_dash.json()['approvedSchemeCount']}, Matched: {r_dash.json()['matchedSchemeCount']})")
+
     print("\nALL REAL HTTP SMOKE TESTS PASSED CLEANLY!")
     server.should_exit = True
     thread.join(timeout=2.0)
