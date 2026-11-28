@@ -2,6 +2,8 @@
 
 Recorded 2026-11-28 (Asia/Calcutta), Phase 1A, repository baseline `main` at `e6bd51e`. Authority: user's Phase 1A request and the completed Phase 0 audit saved in `REPOSITORY_AUDIT.md`. Existing documents remain historical proposals where inconsistent. This record records direction; no backend, infrastructure or API implementation is implied.
 
+Current addendum: Phase 1B at `f8a8972`, below. Phase 1A statements are preserved as historical checkpoint records; read the dated addendum for resolved runtime and current design status. No implementation is approved by this record.
+
 ## Status meanings
 
 - **Approved workflow:** explicit collaboration, scope and phase authorization from the user.
@@ -79,3 +81,32 @@ Neither existing document was modified. Distinguish disagreement with new direct
 | Both documents (entire-file review) | No explicit team file ownership, phase gates, 20h/3h contingency, persistent notification module, Pytest or Render/Vercel plan. | Governance/decisions/progress now record these; omission is not evidence of implementation. |
 
 Related README drift: `README.md:38-42` lists optional technologies/providers, and `80-90` still marks frontend setup outstanding. Provider examples remain examples; this phase leaves README untouched.
+
+## Phase 1B addendum — shared API design (2026-11-28)
+
+Authority: explicit user Phase 1B request. New design documents: `API_CONTRACT.md` and `FRONTEND_INTEGRATION.md`. They are implementation-ready proposals for approval/teammate confirmation, not implemented endpoints or claims of consensus. Phase 1B permits only those creations plus updates to this file and PROGRESS.md; no backend/frontend edits, dependencies, environments, provisioning, branches, commits or pushes. The user request supersedes the historical Phase 1A stop restriction for this documentation phase only; next stop is before Phase 1C. AGENTS.md remains unchanged.
+
+| ID / status | Decision / rationale | Prior record and conflict handling |
+| --- | --- | --- |
+| B01 verified environment | `py -3.12 --version` returned Python 3.12.10 during Phase 1B. Use `py -3.12`, not default python; user reports Windows alias conflict. No install/venv/package action performed. | Runtime pending row/A01 prerequisite now resolved for interpreter availability only. Prior failed alias probes remain accurate historical evidence; dependencies/DB/provider environment still absent. |
+| B02 approved design defaults | FastAPI/Pydantic v2, Bearer Supabase JWT, camelCase external/snake_case internal, UTC timestamps, UUID internal IDs and stable scheme slugs, en/hi. | Resolves transport default and P05 conventions as current design basis; Auth lifecycle details still proposed. Does not choose an LLM/OCR/speech provider. |
+| B03 user-specified eligibility outcomes | eligible, not_eligible, needs_information; per-rule pass/fail/unknown, expression-aware aggregation and immutable rule/profile versions. Optional public hypothetical preview separate from saved authenticated evaluation. | Supersedes frontend more_info_required and audit's uncertain mapping. Frontend caller-supplied profile is rejected on authenticated check; this deliberate break prevents mixed identity/fact sources. Preview is P2, not part of P0. |
+| B04 proposed Auth handoff | Minimal BENEFO Auth adapter to Supabase with Bearer session, coordinated refresh, in-memory frontend tokens and real synthetic test-account login. Signup P1; recovery P2 provider-hosted/SDK flow rather than custom wrappers. Immediate API logout proposed through session revoke/denylist. | Direct browser SDK remains alternative; teammate must confirm adapter vs SDK, phone/email confirmation, refresh/reload/logout scope and provider configuration. User.token mock removed. No claimed proof of provider revocation semantics or configured project. |
+| B05 proposed voice handoff | Existing /voice/chat remains text-only for typed/transcribed input, with conversation/message IDs, version/reset, bounded grounded responses, sources, missing facts, duplicate control and user-reviewed suggested profile changes. | Approved architectural boundary retained, exact schema pending teammate confirmation. Old /api/voice audio diagram is not used; no audio processing/streaming/STT/TTS implementation. |
+| B06 proposed contract mechanics | Versioned full editable PUT /profile/me, strict typed/null inputs and derived age; structured errors; cursor pages; PostgreSQL idempotency records for expensive writes; authenticated ownership/RLS; missing/foreign resources masked404. | Audit candidate shapes were non-binding. Existing paths retained where safe, not insecure mock semantics. Detailed schemas/examples now in API_CONTRACT.md; no OpenAPI server artifact generated. |
+| B07 proposed document boundary | Private actual multipart bytes, 10MiB/type/page/pixel bounds, embedded processing job status, extraction/consistency vs confirmation vs officialVerification=not_performed, owner deletion, optional60s signed download URLs. Synthetic-only tests and proposed7-day synthetic-content retention. | Reject metadata-only upload, timed verified status, raw identifier metadata and OCR=KYC. Retention/backup/provider details require approval before real data; no encryption/official verification claim. |
+| B08 proposed ingestion default | Configurable12h default in design, trusted registered sources, source snapshot hashes, validated candidates, explicit admin review and atomic publication; no automatic authoritative rule promotion. | P01 was previously only an initial suggestion. Phase 1B specifies default12h for contract design; actual cadence/scheduler executor/hosting still unconfigured and pending verification. This is not a created schedule. |
+| B09 proposed scope | P0 bounded source/run/review/publish, health/Auth/profile/catalog/eligibility/chat/synthetic document/in-app events/dashboard; P1 source administration/signup/member support/settings/download; P2 preview/recovery/less critical mutation. | A full endpoint inventory is not a 20h implementation promise. Plan17h including prior design effort plus3h contingency; measured time spent remains unknown. Promote household support only with explicit demo-scope tradeoff. |
+
+### Remaining confirmations before Phase 1C
+
+- User approval of the design/minimum journey and measured remaining budget; no automatic next phase.
+- Auth adapter vs SDK, identity login channels/verification/recovery, JWT project configuration/session denylist integration and reload behavior.
+- Voice teammate accepts message identity/history/reset/version/error handling, text-only boundary and playback ownership.
+- LLM and OCR provider/model/credentials/privacy and speech provider owned by teammate; none selected.
+- Official source set/scheme rules/reviewer; source access/parser support and review time; no copied fixture is authoritative.
+- Supabase/Render/Vercel accounts/regions/plans and later resource-creation permission; RLS and Storage behavior unverified.
+- Scheduler executor and interval operational confirmation, restart recovery/idempotency/locking; no running automation.
+- Synthetic retention/consent and future real-data policy; provider/backup deletion constraints unresolved.
+
+Conflicts explicitly retained: old audit generic job endpoint is replaced by embedded document job; audit hypothetical profile on /eligibility/check is separated into P2 preview; original recovery wrapper suggestions deferred; more_info_required replaced by needs_information; official-verified counters/statuses removed. Existing ARCHITECTURE.md/PROJECT_PLAN.md/REPOSITORY_AUDIT.md and AGENTS.md remain unchanged. Future authorized governance refresh can update their historical wording; do not treat their earlier pending statements as current implementation evidence.

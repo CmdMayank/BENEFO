@@ -2,6 +2,8 @@
 
 Last updated: 2026-11-28 (Asia/Calcutta), Phase 1A. Baseline commit: `e6bd51e`. This file records evidence and plans; it does not claim deployed or tested backend functionality.
 
+Current checkpoint: **Phase 1B documentation design**, baseline `f8a8972`; see addendum below. Prior Phase 1A progress/blocker/stop text is retained as history, not the current runtime status or permission boundary. Python 3.12.10 is now verified via `py -3.12`; backend implementation remains absent.
+
 ## Status vocabulary
 
 - **Planned:** agreed direction or candidate task; no implementation implied.
@@ -105,3 +107,35 @@ The following are candidate milestones for later explicit phase assignments, not
 ## Next recommended action and mandatory stop
 
 Deliver the Phase 1A report and **stop**. Wait for explicit approval for the next phase: resolve minimum scope/provider/runtime prerequisites and then design shared API contracts. A later approval should specify whether interpreter installation/environment setup or infrastructure provisioning is authorized. Do not begin contract design, backend coding, migrations, dependency installation or Supabase creation now.
+
+## Phase 1B checkpoint and deliverables (2026-11-28)
+
+User approved shared API contract design only. Phase 1A documentation was subsequently committed/pushed by the user at `f8a8972` (`docs: establish backend architecture and engineering governance`). Verified at this phase start: main, HEAD f8a8972, clean working tree; local origin/main and origin/HEAD also f8a8972. No fetch, commit, push, branch operation or remote verification performed by this phase.
+
+`git diff --name-status e6bd51e HEAD -- frontend backend docs/ARCHITECTURE.md docs/PROJECT_PLAN.md` was empty. Frontend implementation has no Git changes since the audited commit. Source inspection rechecked current services, contexts, consumer locations and fixtures; API design is grounded in that unchanged implementation. Only eligibility and chat currently call the service; other consumers remain mocked/disconnected. No browser/build/API/provider test performed.
+
+**Resolved runtime blocker:** `py -3.12 --version` returned `Python 3.12.10`. Interpreter availability verified; default python alias conflict remains user-reported. No interpreter/package install, virtual environment or dependency change made. Historical Phase 1A probes remain in place as history; runtime blocker no longer applies to future approved execution. This does not verify FastAPI/Pydantic/Pytest installation or server functionality.
+
+| Deliverable | Status / evidence |
+| --- | --- |
+| docs/API_CONTRACT.md | Created design proposal:12 modules, typed schemas, endpoint priorities, auth/ownership, headers, errors, examples, version/idempotency/pagination, deterministic evaluation, text assistant, secure synthetic documents, internal ingestion/review/publication and17h envelope. No endpoint implemented. |
+| docs/FRONTEND_INTEGRATION.md | Created handoff proposal: eight-operation compatibility matrix, consumer wiring, deliberate breaking changes, frontend/voice transport/security requirements and confirmation gates. No teammate implementation edited or acceptance claimed. |
+| docs/DECISIONS.md | Updated with dated Phase1B addendum, resolved runtime, explicit design defaults/proposals/conflicts/pending confirmations. Historical decisions retained. |
+| docs/PROGRESS.md | Updated current pointer and dated addendum; prior progress/blocker/phase gate preserved as historical. |
+
+### Status changes, not implementation claims
+
+- Shared contract design: document drafted for review; no approved teammate consensus or live OpenAPI endpoints. Detailed Auth/voice contracts are proposals requiring confirmation.
+- Pydantic v2/Bearer/UUID/UTC/en-hi conventions now design defaults. Three eligibility statuses explicitly eligible/not_eligible/needs_information; authenticated check loads saved profile and optional hypothetical preview P2 is isolated.
+- 12h is configurable design default per Phase1B request, not an implemented scheduled task. Scheduler/hosting and provider/source credentials remain unresolved.
+- Synthetic test documents only; extraction never official verification. Proposed retention7days and signed URL60s are design values needing review before real data use.
+- All backend milestones in the earlier table remain unimplemented, untested and infrastructure-unverified. Only interpreter availability changed. Tests required there remain future acceptance checks.
+- 17h planned envelope includes time already consumed by design (unmeasured), plus3h reserved contingency within20h total. Re-estimate actual remaining time; do not assume17h still available. Full endpoint inventory includes P1/P2 work deliberately outside minimal commitment.
+
+### Phase 1B validation and completion gate
+
+Validation performed: read-only Python standard-library checks parsed15 fenced JSON specimens, resolved56 explicit frontend/backend source references and line bounds, checked24 Markdown tables, and counted45 unique endpoint IDs/method-path pairs (27P0,15P1,3P2). Table-format issues found on the first pass were corrected before final validation. Inspected Git branch/HEAD/status/diffs and authorized-file boundaries; no frontend/backend/unrelated changes or staged diff. Checks validate document syntax/references and inventory, not full JSON-schema conformance or implemented APIs. No Pytest/provider/RLS/deployment result may be inferred.
+
+Verified completion tree: two new untracked files (API_CONTRACT.md, FRONTEND_INTEGRATION.md) and only DECISIONS.md/PROGRESS.md modified; main remains f8a8972. No credentials/sensitive document contents included. AGENTS.md/REPOSITORY_AUDIT.md/ARCHITECTURE.md/PROJECT_PLAN.md unchanged. Nothing committed or pushed.
+
+Next recommended action: user and teammates review/confirm the shared contracts, Auth/session and voice boundary, initial source/rule/reviewer set, providers, synthetic-data policy, and measured remaining budget. **Stop after Phase 1B and wait for explicit Phase 1C approval.** No backend code, migrations, venv, installations, Supabase resources, Git publication or Phase1C work authorized/performed.
