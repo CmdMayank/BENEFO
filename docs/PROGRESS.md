@@ -1,8 +1,12 @@
 # BENEFO progress tracker
 
+Current phase: **1D architecture-risk remediation**, main/ff3370c. Prior phase progress/stop text is history; current requirements are reconciled documentation only, no Phase2 permission. Read final addendum for current status.
+
 Last updated: 2026-11-28 (Asia/Calcutta), Phase 1A. Baseline commit: `e6bd51e`. This file records evidence and plans; it does not claim deployed or tested backend functionality.
 
 Current checkpoint: **Phase 1B documentation design**, baseline `f8a8972`; see addendum below. Prior Phase 1A progress/blocker/stop text is retained as history, not the current runtime status or permission boundary. Python 3.12.10 is now verified via `py -3.12`; backend implementation remains absent.
+
+Latest checkpoint: **Phase 1C database design**, baseline `ff3370c`; see final addendum. Phase1A/1B text remains historical. No backend/database implementation exists; current phase authorizes documentation only, not Phase2.
 
 ## Status vocabulary
 
@@ -139,3 +143,50 @@ Validation performed: read-only Python standard-library checks parsed15 fenced J
 Verified completion tree: two new untracked files (API_CONTRACT.md, FRONTEND_INTEGRATION.md) and only DECISIONS.md/PROGRESS.md modified; main remains f8a8972. No credentials/sensitive document contents included. AGENTS.md/REPOSITORY_AUDIT.md/ARCHITECTURE.md/PROJECT_PLAN.md unchanged. Nothing committed or pushed.
 
 Next recommended action: user and teammates review/confirm the shared contracts, Auth/session and voice boundary, initial source/rule/reviewer set, providers, synthetic-data policy, and measured remaining budget. **Stop after Phase 1B and wait for explicit Phase 1C approval.** No backend code, migrations, venv, installations, Supabase resources, Git publication or Phase1C work authorized/performed.
+
+## Phase 1C checkpoint and deliverables (2026-11-28)
+
+User approved database architecture/schema design, the final design-only phase. Phase1B documentation checkpoint is ff3370c (`docs: define shared API contracts and frontend integration`), reported pushed by user. Verified main/ff3370c and clean working tree at start; local origin/main and origin/HEAD match, no fetch/live remote verification. py -3.12 --version again returned Python3.12.10. Backend directory remains placeholder; Supabase not provisioned. No frontend/backend Git differences from e6bd51e; current API/consumer evidence remains baseline-compatible.
+
+| Deliverable | Status |
+| --- | --- |
+| docs/DATABASE_DESIGN.md | Created design proposal: Mermaid ERD,20 table definitions with keys/types/defaults/checks/indexes/RLS/deletion, lifecycle/DSL truth tables/examples, exact access matrix, all45 API traceability,4 future migration groups, staged scope and concrete future tests. No SQL or schema created. |
+| docs/DECISIONS.md | Updated dated DB01-DB08 addendum and explicit conflict/confirmation gates; previous decisions preserved. |
+| docs/PROGRESS.md | Updated this checkpoint and future implementation order; prior historical evidence preserved. |
+
+### Implementation status and dependencies
+
+- All tables, RLS policies, guarded functions, migrations, APIs, jobs, Storage buckets, tests and deployment remain **planned/unimplemented**. Diagrams/specifications are not verification of database functionality.
+- S1 core:14 proposed tables (including conditional session-revocation table) support real Auth/profile, small reviewed official catalog, deterministic eligibility, minimal durable chat/duplicate/reset semantics and deployment. Broader history UI not required before core journey works.
+- S2 differentiators:4 tables add automated source runs, synthetic documents/OCR and notifications; dashboard computed from real data, no dashboard table. S3 expansion:2 tables add household members and explicit profile suggestions/confirmation. No separate preference/rule/document-type/publication-event table needed initially.
+- API retains45 endpoints and27P0 labels; user-approved vertical-slice order supersedes simultaneous all-P0 scheduling. Dependencies promoted only when required: reviewed policy provenance/gates before catalog; chat ledger/context before durable retry/reset claims; member/document facts before schemes that require them, otherwise needs_information.
+- Conflict gates recorded in DATABASE_DESIGN.md C01-C12, especially DSL2 vs existing API DSL1, Storage-dependent readiness vs staged document delivery, evaluation cache freshness and retired-reviewer nullability. Existing API_CONTRACT.md unchanged. Later explicit contract amendments needed before conflicting implementation.
+- Interpreter blocker resolved, but provider/project credentials, reviewer/source support, actual DB version/role/pool configuration, scheduler/retention execution and privacy confirmations still pending. No new runtime/infrastructure evidence invented.
+- Total20h includes3h contingency and already-consumed design work. Actual consumed effort unmeasured; calculate remaining planned budget before Phase2, do not assume fresh17h.
+
+### Phase 1C validation scope and mandatory stop
+
+Actually performed before writing: Git checkpoint/status/diff inspection, Python interpreter version probe, context/current contract/frontend model review, official Supabase RLS/Storage and PostgreSQL constraints/locking documentation consultation. Final checks cover documentation syntax, JSON rule specimen, table/reference bounds, Mermaid source entity references, all45-operation mapping and authorized-file Git diffs only. No database, RLS, migration, DSL-engine, Pytest, OCR/LLM, browser/render or deployment tests run. Planned test matrix is explicitly future work; Mermaid visual rendering not claimed.
+
+Completion checks verified one new untracked DATABASE_DESIGN.md, only DECISIONS.md/PROGRESS.md modified; main/HEAD ff3370c, staged diff empty. frontend/, backend/, AGENTS.md, audit/API/integration/original architecture documents unchanged. No SQL/migration files, dependencies, venv, infrastructure, branches, commits or pushes created. Standard-library document checks parsed1 fenced JSON example, resolved43 explicit source references/line ranges, checked20 Markdown tables across the three changed files, counted20 unique proposed tables (14S1/4S2/2S3), matched21 Mermaid entity names (including managed Auth), and verified all45 API operation IDs are mapped. No structural errors found; these are not SQL/RLS/DSL-engine or Mermaid-render tests. Git whitespace checks passed; final status/diff results reported in handoff.
+
+Recommended Phase2 order after explicit approval: measure remaining time/confirm gates -> minimal schema/RLS/Auth/profile + reviewed source/policy publication -> deterministic eligibility/regressions -> grounded text conversation/voice handoff -> deploy end-to-end early -> add S2 differentiators only with budget -> optional S3 last. Keep truthful needs_information/failure/unavailable behavior; never fake completion to meet scope. **Stop after Phase1C and await explicit approval; do not proceed to Phase2.**
+
+## Phase 1D checkpoint and remediation (2026-11-28)
+
+Entered on main/ff3370c with existing uncommitted DECISIONS.md/PROGRESS.md Phase1C additions and untracked DATABASE_DESIGN.md. Did not reset/stash/discard those changes. Baseline hashes recorded in session for all ten requested documents; historical audit SHA256 0ce1b7844fae78d43ebdb09981f3bb7515de6ac583809daa623fe2cd4029eba1 must remain identical. Python 3.12.10 confirmed available via py -3.12. No fetch or live remote freshness claim. Existing frontend consumers inspected read-only; implementation unchanged from audit and still mocked.
+
+Changes: nine authorized documentation files reconciled, including preservation/correction of Phase 1C 20-table schema. AGENTS.md retains governance rules, ownership boundaries, and explicit stop gates. README, ARCHITECTURE, and PROJECT_PLAN restored and updated to fully describe all six core product modules (Voice Assistant, Scheme Discovery, Automated Ingestion, Citizen Profile, Document Intelligence, Eligibility Checker) plus persistent in-app notifications, and preserved 14 critical capabilities (natural-language search, multi-dimensional filtering, personalized recommendations, progressive profiling with explicit confirmation, multi-turn context, targeted follow-ups, document checklists, consistency checks, advisory readiness distinct from official verification, alternative recommendations, official application links, policy window/revision tracking, accessible responsive UI, Hindi/English with regional extensibility) within the approved stack (Python 3.12, FastAPI, Supabase PostgreSQL with RLS, Supabase Auth, private Storage, PostgreSQL retrieval, Render, Vercel, Pytest; no vector DB, Redis, Celery, or microservices).
+
+Interrupted corrections completed:
+1. Migration ordering (E01): Migration 001 defines operation_requests (T04) before guarded helper functions, and circular foreign keys (T05->T06, T07->T08, T08->T11) are added via ALTER TABLE constraints.
+2. Document deletion semantics (E03): DO4 enforces immediate inaccessibility, cancels active OCR jobs (workers prohibited from resurrecting deletion_pending documents), returns 503 while private Storage cleanup is pending, and returns 204 only upon confirmed Storage deletion or idempotent repeat delete of already-deleted/nonexistent records; presigned URLs survive up to 60s.
+3. Snapshot vs run change detection (E05): changeDetected resides exclusively on Run (fetch observation), while Snapshot stores immutable content identity; A->B->A policy reversions cleanly reuse existing snapshots while recording new runs; official_sources.last_checked_at updates on every attempt, while last_success_at updates only on successful fetch/parse.
+
+Implemented vs planned: only documentation changed. No APIs/migrations/DB roles/RLS/provider/worker/Storage/hosting or executable tests implemented. All AT01-AT15 are future acceptance requirements, not claimed execution. No dependency install/venv/Supabase provisioning/branch/commit/pull/push/Phase 2 work. Real citizen document processing not authorized; synthetic-only later tests.
+
+Residual gates: actual database role/pool/transaction identity and service credential boundaries, frontend Auth/success/verification migration, JWT/session integration confirmation, source reviewer/provider access, cleanup executor and real deployed frontend/voice tests. Source freshness default 24h and optional ingestion cadence 12h are distinct configuration requirements, not running schedules. Budget 20h includes all design work and 3h contingency; measured remaining time unknown.
+
+Validation scope: ten-document context review, read-only current frontend inspection, official security documentation review, and read-only structural validation (JSON parsing, unique endpoint IDs, table and column consistency, reference line bounds, and Git working-tree check). Runtime DB/RLS/engine/provider/browser/voice/security/production-readiness NOT verified. Final counts/status supplied in handoff after checks.
+
+Next only after explicit Phase 2 approval: measure remaining allowance; implement FastAPI foundation -> actual Supabase security/Auth -> profile -> small reviewed official catalog -> deterministic eligibility -> grounded text/durable reset safety -> early end-to-end deployment. Add S2 automation/OCR/notifications only if time remains. Stop after Phase 1D.

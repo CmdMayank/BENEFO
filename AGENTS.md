@@ -6,7 +6,7 @@ BENEFO is a voice-first government scheme discovery and eligibility platform for
 
 Approved direction: a modular monolith using Python 3.12 and FastAPI, REST under `/api/v1`, Supabase PostgreSQL, Supabase Auth JWTs, and private Supabase Storage. Use owner-scoped authorization and row-level security (RLS). Start retrieval in PostgreSQL. Use an LLM for intent extraction, orchestration, and grounded explanations, never authoritative eligibility decisions. Typed and spoken interactions share a text-based conversation API. Backend deployment targets Render; frontend deployment targets Vercel. Pytest is the backend test framework.
 
-These are architectural decisions, not claims of implementation. Read `docs/DECISIONS.md`, `docs/PROGRESS.md`, and `docs/REPOSITORY_AUDIT.md` before work. LLM, OCR, and speech providers remain pending. Detailed API contracts have not been approved. An initial ingestion interval of 12 hours is proposed, not finalized.
+These are architectural decisions, not claims of implementation. Read the current phase request, `docs/DECISIONS.md`, `docs/PROGRESS.md`, `docs/API_CONTRACT.md`, and `docs/DATABASE_DESIGN.md`; keep `docs/REPOSITORY_AUDIT.md` as immutable historical evidence. Phase 1D reconciles the design; teammate session transport and provider choices remain pending. The single canonical eligibility DSL is schemaVersion 2 as specified in DATABASE_DESIGN.md section 7; no v1 compatibility interpreter is needed because no persisted backend rules exist. Configurable ingestion defaults to 12 hours when that feature is enabled, not a claim of running automation.
 
 ## Responsibilities and file ownership
 
@@ -44,6 +44,7 @@ These are architectural decisions, not claims of implementation. Read `docs/DECI
 ## Eligibility correctness
 
 - Use deterministic, declarative, versioned rules, with per-rule `pass`, `fail`, and `unknown` outcomes. Missing facts and unsupported rules must not pass. Agree aggregation and public API status mapping before implementation.
+- Public outcomes are eligible/not_eligible/needs_information; unavailable, withdrawn, expired, incomplete, stale-source or unsupported policy must fail closed with the documented error, never a misleading current verdict. Freshness covers current policy/profile/member versions, Indian evaluation date, policy validity/withdrawal, source freshness and relevant evidence revision/expiry. A replayed historical snapshot is never silently labeled current.
 - Evaluate all material criteria and exclusions for the correct beneficiary (citizen, household, or dependent). Do not use guardian age/gender as a child's eligibility attributes.
 - Validate numeric units, ranges, dates, nullable values and age/DOB consistency. Do not infer government verification from self-reported facts or OCR.
 - Persist/reference scheme and rule versions, source evidence, profile version/snapshot, evaluation time, and explainable outcomes. Keep document readiness separate from policy eligibility and from official approval.
@@ -60,6 +61,7 @@ These are architectural decisions, not claims of implementation. Read `docs/DECI
 
 - Store bytes privately and distinguish upload, processing, extraction, consistency checks, and official authenticity. OCR success never means KYC or government verification.
 - Ground conversation responses in approved source versions and actual evaluation results. Return traceable sources, uncertainty and missing fields; support typed text independently of speech providers.
+- Treat all model output as an untrusted structured plan. Generate critical verdicts, amounts and official links deterministically from usable reviewed records. Revalidate context after model execution; bound UTF-8 response sizes and retain content-free reset tombstones. Require explicit versioned citizen confirmation before applying OCR/AI proposals.
 - Persist in-app notifications from actual events, with deduplication and read state. Never fabricate benefit-credit or authority-verification events. External delivery channels are not approved by implication.
 
 ## Testing and documentation
@@ -73,4 +75,4 @@ These are architectural decisions, not claims of implementation. Read `docs/DECI
 
 At the end of every assigned phase, stop, report changes/checks/remaining risks, and wait for explicit approval for the next phase. Do not expand scope to finish speculative follow-up work.
 
-Phase 1A permits creation only of `AGENTS.md`, `docs/REPOSITORY_AUDIT.md`, `docs/DECISIONS.md`, and `docs/PROGRESS.md`. If any target already exists before creation, stop and report; do not overwrite it. No frontend/backend edits, existing-document edits, APIs, migrations, installs, Supabase provisioning, commits, pushes or branch operations are authorized. Completion of Phase 1A does not authorize API contract design or backend implementation.
+The latest explicit user phase defines authorized paths/actions; historical phase-specific allowlists in progress records do not authorize or prohibit a later explicitly assigned phase. Preserve pre-existing uncommitted work and stop if concurrent edits conflict. Current Phase 1D is documentation remediation only: modify exactly its nine named documentation files, preserve REPOSITORY_AUDIT.md byte-for-byte, and do not touch frontend/backend implementation, create migrations, install, provision, switch branches, commit, pull or push. Stop after Phase 1D. Only a later explicit Phase 2 request may authorize executable implementation and its particular setup actions; a complete design or available credential does not grant that permission.
