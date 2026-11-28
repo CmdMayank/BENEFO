@@ -28,8 +28,20 @@ class Settings(BaseSettings):
     SUPABASE_JWT_SECRET: str = ""
     SUPABASE_DB_URL: str = ""
 
+    # Ingestion & Scheduling configuration
+    INGESTION_INTERVAL_HOURS: int = 12
+
+    # LLM configuration (configurable provider with reliable fallback)
+    LLM_PROVIDER: str = "gemini"
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.6-flash"
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-4o-mini"
+    LLM_TIMEOUT_SECONDS: float = 10.0
+    LLM_MAX_RETRIES: int = 2
+
     # Feature flags for enabled-dependency readiness
-    ENABLED_FEATURES: List[str] = ["core"]
+    ENABLED_FEATURES: List[str] = ["core", "ingestion", "voice"]
 
     @property
     def supabase_base_url(self) -> str:

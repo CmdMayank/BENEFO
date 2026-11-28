@@ -20,6 +20,10 @@ migration_files = [
     ("001", "001_core_identity_policy.sql"),
     ("002", "002_evaluations_conversations.sql"),
     ("003", "003_processing_engagement.sql"),
+    ("004", "004_restricted_runtime_role.sql"),
+    ("005", "005_ingestion_worker_policies.sql"),
+    ("006", "006_worker_grants.sql"),
+    ("007", "007_review_and_evidence_policies.sql"),
 ]
 
 def apply_migrations():

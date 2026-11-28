@@ -29,12 +29,12 @@ def get_connection_url() -> str:
 
 
 @contextmanager
-def get_db_connection(user_id: Optional[str] = None) -> Generator[Connection, None, None]:
+def get_db_connection(user_id: Optional[str] = None, role: str = "benefo_api") -> Generator[Connection, None, None]:
     """
     Yields a restricted runtime database connection.
     Guarantees:
     1. Normal queries NEVER run as the postgres administrator role.
-    2. Connection switches to non-owner, non-BYPASSRLS 'benefo_api' role.
+    2. Connection switches to non-owner, non-BYPASSRLS 'benefo_api' or 'benefo_worker' role.
     3. Session parameter 'benefo.current_user_id' is set to the authenticated user ID.
     """
     url = get_connection_url()
@@ -46,7 +46,8 @@ def get_db_connection(user_id: Optional[str] = None) -> Generator[Connection, No
     try:
         with conn.cursor() as cur:
             # Enforce restricted runtime role
-            cur.execute("SET ROLE benefo_api;")
+            target_role = "benefo_worker" if role == "benefo_worker" else "benefo_api"
+            cur.execute(f"SET ROLE {target_role};")
             if user_id:
                 cur.execute("SELECT set_config('benefo.current_user_id', %s, false);", (str(user_id),))
             else:
