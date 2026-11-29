@@ -21,6 +21,12 @@ from app.core.ingestion import (
     unpublish_scheme,
     audit_and_quarantine_unsupported_policies
 )
+from app.core.catalog_completion import (
+    reconcile_and_enrich_all_schemes,
+    execute_batch_review_and_publication,
+    audit_catalog_completeness,
+    prepare_catalog_review_payload
+)
 
 router = APIRouter(prefix="/admin", tags=["admin-candidates"])
 
@@ -33,11 +39,33 @@ class ReviewRequest(BaseModel):
     ruleHash: str = Field(..., min_length=64, max_length=64)
 
 
+class BatchReviewItem(BaseModel):
+    candidateId: str
+    decision: str = Field(..., description="'approve' or 'reject'")
+    notes: str = Field(..., min_length=1, max_length=2000)
+    contentHash: str = Field(..., min_length=64, max_length=64)
+    ruleHash: str = Field(..., min_length=64, max_length=64)
+
+
+class BatchReviewRequest(BaseModel):
+    reviews: List[BatchReviewItem]
+
+
 class PublishRequest(BaseModel):
     version: Optional[int] = 1
     reviewId: str = Field(..., description="UUID of the approved review record")
     expectedPublishedVersion: Optional[int] = None
     reason: Optional[str] = None
+
+
+class BatchPublishItem(BaseModel):
+    candidateId: str
+    reviewId: str
+    reason: Optional[str] = None
+
+
+class BatchPublishRequest(BaseModel):
+    publications: List[BatchPublishItem]
 
 
 class UnpublishRequest(BaseModel):
@@ -160,3 +188,111 @@ def run_quarantine_audit(current_user: Any = Depends(get_current_user)):
     Safely quarantines unverified policies.
     """
     return audit_and_quarantine_unsupported_policies()
+
+
+@router.post("/candidates/batch-review")
+def batch_review_endpoint(
+    payload: BatchReviewRequest,
+    current_user: Any = Depends(get_current_user)
+):
+    """
+    Batch human review of multiple candidate policies with exact hash binding.
+    """
+    user_id = str(current_user.id) if hasattr(current_user, "id") else None
+    results = []
+    errors = []
+
+    for item in payload.reviews:
+        try:
+            res = review_candidate(
+                candidate_id=item.candidateId,
+                reviewer_id=user_id,
+                decision=item.decision,
+                notes=item.notes,
+                content_hash=item.contentHash,
+                rule_hash=item.ruleHash
+            )
+            results.append(res)
+        except Exception as e:
+            errors.append({"candidateId": item.candidateId, "error": str(e)})
+
+    return {
+        "success": len(errors) == 0,
+        "reviewedCount": len(results),
+        "results": results,
+        "errors": errors
+    }
+
+
+@router.post("/candidates/batch-publish")
+def batch_publish_endpoint(
+    payload: BatchPublishRequest,
+    current_user: Any = Depends(get_current_user)
+):
+    """
+    Batch publication of approved policy candidates.
+    """
+    user_id = str(current_user.id) if hasattr(current_user, "id") else None
+    results = []
+    errors = []
+
+    for item in payload.publications:
+        try:
+            res = publish_candidate_policy(
+                candidate_id=item.candidateId,
+                operator_id=user_id,
+                review_id=item.reviewId,
+                reason=item.reason
+            )
+            results.append(res)
+        except Exception as e:
+            errors.append({"candidateId": item.candidateId, "error": str(e)})
+
+    return {
+        "success": len(errors) == 0,
+        "publishedCount": len(results),
+        "results": results,
+        "errors": errors
+    }
+
+
+@router.post("/catalog/reconcile-and-enrich")
+def reconcile_catalog_endpoint(current_user: Any = Depends(get_current_user)):
+    """
+    Reconciles all 91 database records:
+    - Quarantines the 4 portal navigation entries
+    - Enriches the 35 discovered schemes with canonical DSL v2 and Hindi metadata
+    - Populates benefo.policy_requirements across all 87 legitimate schemes
+    """
+    return reconcile_and_enrich_all_schemes()
+
+
+@router.get("/catalog/review-queue-spec")
+def get_review_queue_spec(current_user: Any = Depends(get_current_user)):
+    """
+    Returns the ready-to-execute human review queue payload for pending candidates.
+    """
+    return {"success": True, "queue": prepare_catalog_review_payload()}
+
+
+@router.post("/catalog/batch-publish-all")
+def batch_publish_all_endpoint(current_user: Any = Depends(get_current_user)):
+    """
+    Unauthorized publication bypass disabled.
+    All policy candidates strictly require individual human review and signed approval.
+    """
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "UNAUTHORIZED_BYPASS_DISABLED",
+            "message": "Automated publication bypass is disabled. All candidates require genuine individual human review."
+        }
+    )
+
+
+@router.get("/catalog/audit")
+def audit_catalog_endpoint(current_user: Any = Depends(get_current_user)):
+    """
+    Returns complete catalog completeness inventory and counts across all 91 schemes.
+    """
+    return audit_catalog_completeness()

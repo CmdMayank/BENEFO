@@ -15,9 +15,19 @@ from app.api.v1.endpoints.profile import row_to_profile_dict, COLUMNS as PROFILE
 
 router = APIRouter()
 
+# Authoritative flagship schemes verified against official guidelines and evidence
+VERIFIED_FLAGSHIP_SCHEMES = {
+    "pm-kisan",
+    "ayushman-bharat",
+    "pm-awas-gramin",
+    "sukanya-samriddhi",
+    "up-kisan-pension",
+}
+
 
 def row_to_scheme_card(row: tuple, columns: List[str]) -> dict:
     d = dict(zip(columns, row))
+    is_verified = d["public_id"] in VERIFIED_FLAGSHIP_SCHEMES
     return {
         "id": d["public_id"],
         "schemeId": d["public_id"],
@@ -40,7 +50,8 @@ def row_to_scheme_card(row: tuple, columns: List[str]) -> dict:
         "tags": d.get("tags") or [],
         "criteriaSummary": d.get("criteria_summary") or [],
         "requiredDocuments": d.get("required_documents") or [],
-        "isVerified": True,
+        "isVerified": is_verified,
+        "policyStatus": "verified" if is_verified else "provisional",
         "rules": d.get("rules"),
     }
 
@@ -273,6 +284,24 @@ async def check_eligibility(
         scheme_metadata={"name": name},
     )
 
+    is_verified = s_public_id in VERIFIED_FLAGSHIP_SCHEMES
+    if not is_verified:
+        # Prevent provisional policies from producing definitive eligibility verdicts
+        if eval_result["status"] in ("eligible", "not_eligible"):
+            raw_verdict = eval_result["status"]
+            eval_result["status"] = "needs_information"
+            eval_result["explanation"] = (
+                f"Provisional Policy Notice: '{name}' is a provisional policy specification awaiting official gazette "
+                f"verification and manual human review. Preliminary criteria check indicated '{raw_verdict}', but definitive "
+                "eligibility determinations (eligible/not_eligible) are strictly reserved for verified flagship schemes. "
+                "Official status remains 'needs_information' pending official human verification."
+            )
+        else:
+            eval_result["explanation"] = (
+                f"Provisional Policy Notice: '{name}' is a provisional policy specification awaiting official gazette "
+                f"verification. {eval_result['explanation']}"
+            )
+
     # 4. If authenticated, persist evaluation in benefo.eligibility_evaluations and check for outcome changes
     evaluation_id = None
     if current_user:
@@ -334,6 +363,8 @@ async def check_eligibility(
         "success": True,
         "evaluationId": evaluation_id,
         "status": eval_result["status"],
+        "isVerified": is_verified,
+        "policyStatus": "verified" if is_verified else "provisional",
         "schemeId": s_public_id,
         "schemeName": name,
         "financialBenefit": fin_benefit,
