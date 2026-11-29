@@ -13,12 +13,19 @@ def get_ssl_kwargs() -> dict:
     Returns SSL configuration using verified Supabase CA certificate if available.
     Never disables TLS or certificate verification.
     """
-    ca_cert = os.path.expandvars(r"%USERPROFILE%\supabase-certs\prod-ca-2021.crt")
-    if os.path.exists(ca_cert):
-        return {
-            "sslrootcert": ca_cert,
-            "sslmode": "verify-full",
-        }
+    env_cert = os.getenv("SUPABASE_SSL_CERT") or os.getenv("SSL_CERT_FILE")
+    if env_cert and os.path.exists(env_cert):
+        return {"sslrootcert": env_cert, "sslmode": "verify-full"}
+
+    candidate_paths = [
+        os.path.expandvars(r"%USERPROFILE%\supabase-certs\prod-ca-2021.crt"),
+        os.path.expanduser("~/.supabase-certs/prod-ca-2021.crt"),
+        os.path.expanduser("~/supabase-certs/prod-ca-2021.crt"),
+        "/etc/ssl/certs/prod-ca-2021.crt",
+    ]
+    for p in candidate_paths:
+        if os.path.exists(p):
+            return {"sslrootcert": p, "sslmode": "verify-full"}
     return {}
 
 

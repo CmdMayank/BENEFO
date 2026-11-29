@@ -273,12 +273,23 @@ async def check_eligibility(
         scheme_metadata={"name": name},
     )
 
-    # 4. If authenticated, persist evaluation in benefo.eligibility_evaluations
+    # 4. If authenticated, persist evaluation in benefo.eligibility_evaluations and check for outcome changes
     evaluation_id = None
     if current_user:
         eval_uuid = uuid.uuid4()
+        new_outcome = eval_result["status"]
         with get_db_connection(user_id=str(current_user.id)) as conn:
             with conn.cursor() as cur:
+                # Check previous evaluation outcome
+                cur.execute("""
+                    SELECT outcome FROM benefo.eligibility_evaluations
+                    WHERE user_id = %s AND policy_version_id = %s
+                    ORDER BY evaluated_at DESC LIMIT 1;
+                """, (current_user.id, pv_uuid))
+                prev_row = cur.fetchone()
+                prev_outcome = prev_row[0] if prev_row else None
+
+                # Persist new evaluation snapshot
                 cur.execute("""
                     INSERT INTO benefo.eligibility_evaluations (
                         id, user_id, policy_version_id, evaluation_valid_until, availability_revision,
@@ -295,9 +306,29 @@ async def check_eligibility(
                 """, (
                     eval_uuid, current_user.id, pv_uuid, profile_version,
                     json.dumps(profile_facts, default=str), eval_result["inputDigest"],
-                    eval_result["status"], json.dumps(eval_result["checks"]), eval_result["explanation"]
+                    new_outcome, json.dumps(eval_result["checks"]), eval_result["explanation"]
                 ))
                 evaluation_id = str(eval_uuid)
+
+                # Generate notification if outcome changed
+                if prev_outcome and prev_outcome != new_outcome:
+                    notif_type = "scheme" if new_outcome == "eligible" else "warning"
+                    notif_title = f"Eligibility Update: {name}" if new_outcome == "eligible" else f"Eligibility Advisory: {name}"
+                    notif_desc = (
+                        f"Your status for {name} has updated to Eligible based on your latest citizen facts."
+                        if new_outcome == "eligible"
+                        else f"Your status for {name} is now {new_outcome.replace('_', ' ').title()} based on your latest citizen facts."
+                    )
+                    today_str = date.today().isoformat()
+                    change_event_key = f"elig_change_{current_user.id}_{pv_uuid}_{new_outcome}_{today_str}"
+                    cur.execute("""
+                        INSERT INTO benefo.notifications (
+                            user_id, event_key, type, title, description, policy_version_id, created_at
+                        ) VALUES (
+                            %s, %s, %s, %s, %s, %s, now()
+                        )
+                        ON CONFLICT (user_id, event_key) DO NOTHING;
+                    """, (current_user.id, change_event_key, notif_type, notif_title, notif_desc, pv_uuid))
 
     return {
         "success": True,
