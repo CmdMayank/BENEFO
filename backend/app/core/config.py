@@ -1,4 +1,4 @@
-from functools import lru_cache
+﻿from functools import lru_cache
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -27,9 +27,15 @@ class Settings(BaseSettings):
     SUPABASE_SERVICE_ROLE_KEY: str = ""
     SUPABASE_JWT_SECRET: str = ""
     SUPABASE_DB_URL: str = ""
+    SUPABASE_SSL_CERT: str = ""
 
     # Ingestion & Scheduling configuration
     INGESTION_INTERVAL_HOURS: int = 12
+    RUN_IN_PROCESS_WORKER: bool = False
+
+    # Document & OCR configuration
+    SUPABASE_STORAGE_BUCKET: str = "citizen-documents"
+    ENABLE_DOCUMENT_OCR: bool = True
 
     # LLM configuration (configurable provider with reliable fallback)
     LLM_PROVIDER: str = "gemini"

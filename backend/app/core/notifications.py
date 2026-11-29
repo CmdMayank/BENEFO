@@ -118,13 +118,15 @@ def generate_scheme_match_and_missing_doc_notifications(
     with get_db_connection(user_id=user_id, role="benefo_worker") as conn:
         with conn.cursor() as cur:
             for s_id, public_id, pv_id, name, fin_benefit, rules_json, req_docs, mandatory_types in scheme_rows:
+                is_flagship = public_id in ("pm-kisan", "ayushman-bharat", "pm-awas-gramin", "sukanya-samriddhi", "up-kisan-pension")
                 eval_res = evaluate_scheme_eligibility(
                     rules_json=rules_json,
                     profile_dict=profile_dict,
                     scheme_metadata={"name": name},
                 )
 
-                if eval_res["status"] == "eligible":
+                # Definitive eligibility notifications are restricted to verified flagship policies
+                if eval_res["status"] == "eligible" and is_flagship:
                     # Check if match notification already sent
                     event_key = f"scheme_match_{user_id}_{public_id}_{pv_id}"
                     title = f"New Scheme Match: {name}"

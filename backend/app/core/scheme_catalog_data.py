@@ -36,13 +36,13 @@ TRUSTED_GOVERNMENT_SCHEMES_REGISTRY = [
             "Directly credited into Aadhaar-seeded bank accounts (DBT)."
         ],
         "financial_benefit": "₹6,000 / year",
-        "eligible_audience": "Small and marginal farmers holding cultivable land up to 2 hectares (extended to all eligible farmer families).",
+        "eligible_audience": "All landholding farmer families holding cultivable land in their names (irrespective of landholding size as per Cabinet decision 31.05.2019).",
         "official_url": "https://pmkisan.gov.in",
         "source_portal": "Department of Agriculture and Farmers Welfare (DA&FW)",
         "tags": ["Farmers", "Direct Benefit Transfer", "Central", "Income Support"],
         "criteria_summary": [
             "Must be an adult farmer (Age >= 18)",
-            "Must own cultivable land up to 5 acres",
+            "Must own cultivable land (all landholding sizes eligible as per Cabinet decision 31.05.2019)",
             "Must not be an income tax payee",
             "Must not be a government employee"
         ],
@@ -61,7 +61,6 @@ TRUSTED_GOVERNMENT_SCHEMES_REGISTRY = [
                 "children": [
                     {"ruleId": "pmkisan-age-min", "field": "beneficiary.age", "operator": "gte", "value": 18, "sourceIds": []},
                     {"ruleId": "pmkisan-cultivable-land", "field": "profile.hasCultivableLand", "operator": "eq", "value": True, "sourceIds": []},
-                    {"ruleId": "pmkisan-land-limit", "field": "profile.landHoldingAcres", "operator": "lte", "value": 5.0, "sourceIds": []},
                     {"op": "not", "child": {"ruleId": "pmkisan-not-taxpayer", "field": "profile.isIncomeTaxPayee", "operator": "eq", "value": True, "sourceIds": []}},
                     {"op": "not", "child": {"ruleId": "pmkisan-not-gov-emp", "field": "profile.isGovernmentEmployee", "operator": "eq", "value": True, "sourceIds": []}}
                 ]
@@ -217,7 +216,7 @@ TRUSTED_GOVERNMENT_SCHEMES_REGISTRY = [
             "root": {
                 "op": "all",
                 "children": [
-                    {"ruleId": "ssy-gender-female", "field": "beneficiary.gender", "operator": "eq", "value": "Female", "sourceIds": []},
+                    {"ruleId": "ssy-gender-female", "field": "beneficiary.gender", "operator": "in", "value": ["female", "Female"], "sourceIds": []},
                     {"ruleId": "ssy-age-max", "field": "beneficiary.age", "operator": "lte", "value": 10, "sourceIds": []}
                 ]
             }

@@ -229,6 +229,21 @@ class EligibilityCheckRequest(BaseModel):
     profile: Optional[Dict[str, Any]] = None
 
 
+@router.post("/catalog/batch-publish-all")
+async def batch_publish_all_catalog_bypass(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+):
+    """
+    Unauthorized publication bypass disabled across all catalog endpoints.
+    Batch publishing candidate policies is strictly forbidden.
+    """
+    raise AppException(
+        status_code=403,
+        message="Batch publishing candidate policies is disabled. Each policy requires individual official gazette verification and authorized review.",
+        code="UNAUTHORIZED_BYPASS_DISABLED",
+    )
+
+
 @router.post("/eligibility/check")
 @router.post("/schemes/{scheme_id}/check")
 async def check_eligibility(

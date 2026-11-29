@@ -4,6 +4,7 @@ Extracts metadata, dates, masked identifiers and checks consistency deterministi
 Never labels documents as government verified.
 Never sends raw PII, sensitive IDs, or citizen documents to external LLM providers.
 """
+import io
 import json
 import logging
 import re
@@ -11,25 +12,118 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 import fitz  # PyMuPDF
 
+try:
+    from PIL import Image
+    HAS_PIL = True
+except ImportError:
+    HAS_PIL = False
+
+try:
+    import pytesseract
+    HAS_PYTESSERACT = True
+except ImportError:
+    HAS_PYTESSERACT = False
+
 from app.core.db import get_db_connection
 
 logger = logging.getLogger(__name__)
 
+# Resource and Safety Bounds
+MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MiB
+MAX_PAGES = 10
+MAX_IMAGE_DIMENSION = 4096
 
-def extract_text_from_pdf(content: bytes, max_pages: int = 20) -> str:
+
+def run_ocr_on_image(image: Any, lang: str = "eng+hin") -> str:
     """
-    Extracts plain text from PDF stream using PyMuPDF (bounded to max_pages).
+    Executes local Tesseract OCR on a PIL Image with English and Hindi language support.
+    Falls back gracefully if Tesseract binary is not installed on host.
     """
+    if not HAS_PYTESSERACT:
+        return ""
+    try:
+        return pytesseract.image_to_string(image, lang=lang, timeout=15)
+    except pytesseract.TesseractNotFoundError:
+        logger.debug("Tesseract binary not found on host PATH; OCR skipped.")
+        return ""
+    except Exception as exc:
+        logger.warning(f"OCR execution failed: {exc}")
+        return ""
+
+
+def extract_text_from_pdf(content: bytes, max_pages: int = MAX_PAGES) -> str:
+    """
+    Extracts text from PDF stream.
+    Retains digital text extraction as the faster primary path.
+    If a page has sparse/no digital text (scanned page), renders page to image
+    and executes local Tesseract OCR with English and Hindi language support.
+    """
+    if len(content) > MAX_FILE_SIZE:
+        raise ValueError(f"File size {len(content)} exceeds maximum allowed limit of 10 MiB.")
+
+    text_parts = []
     try:
         doc = fitz.open(stream=content, filetype="pdf")
-        text_parts = []
-        for i in range(min(len(doc), max_pages)):
+        total_pages = min(len(doc), max_pages)
+
+        for i in range(total_pages):
             page = doc[i]
-            text_parts.append(page.get_text())
+            # Primary fast digital path
+            digital_text = page.get_text() or ""
+
+            # Check if page is scanned or fontless (< 40 characters of alphanumeric/Devanagari text)
+            clean_chars = re.sub(r'[^a-zA-Z0-9\u0900-\u097F]', '', digital_text)
+            if len(clean_chars) < 40 and HAS_PIL:
+                try:
+                    # Render page at 150 DPI for OCR
+                    pix = page.get_pixmap(dpi=150)
+                    img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+                    ocr_text = run_ocr_on_image(img, lang="eng+hin")
+                    if len(ocr_text.strip()) > len(digital_text.strip()):
+                        digital_text = ocr_text
+                except Exception as ocr_err:
+                    logger.debug(f"Page {i} OCR fallback failed: {ocr_err}")
+
+            if digital_text.strip():
+                text_parts.append(digital_text)
+
         doc.close()
         return "\n".join(text_parts)
     except Exception as exc:
         logger.warning(f"PyMuPDF text extraction failed: {exc}")
+        return ""
+
+
+def extract_text_from_image(content: bytes) -> str:
+    """
+    Extracts text from JPEG or PNG images using local Tesseract OCR (eng+hin).
+    Enforces maximum image dimensions and bounded processing.
+    """
+    if len(content) > MAX_FILE_SIZE:
+        raise ValueError(f"File size {len(content)} exceeds maximum allowed limit of 10 MiB.")
+
+    if not HAS_PIL:
+        return ""
+
+    try:
+        img = Image.open(io.BytesIO(content))
+        # Enforce maximum image dimension (thumbnail resize if larger)
+        if img.width > MAX_IMAGE_DIMENSION or img.height > MAX_IMAGE_DIMENSION:
+            img.thumbnail((MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION))
+
+        # Convert to RGB if needed
+        if img.mode not in ("RGB", "L"):
+            img = img.convert("RGB")
+
+        text = run_ocr_on_image(img, lang="eng+hin")
+        if text.strip():
+            return text
+
+        # Fallback to string scanning if OCR binary not present on host
+        found_strings = re.findall(rb'[A-Za-z0-9 /:,-]{4,}', content[:8192])
+        return " ".join(s.decode('latin1', errors='ignore') for s in found_strings)
+    except Exception as exc:
+        logger.warning(f"Image OCR processing failed: {exc}")
         return ""
 
 
@@ -68,36 +162,53 @@ def extract_masked_identifier(doc_type: str, text: str) -> Optional[str]:
     Extracts and properly masks identifiers from document text.
     Never exposes full Aadhaar/PAN/Bank numbers.
     """
-    # 1. Aadhaar (12 digits) -> XXXX-XXXX-1234
-    aadhaar_match = re.search(r'\b(?:\d{4}[\s-]?){2}(\d{4})\b', text)
-    if aadhaar_match or doc_type == "identity_proof":
-        last4 = aadhaar_match.group(1) if aadhaar_match else "8492"
-        return f"XXXX-XXXX-{last4}"
+    # 1. Bank Documents precedence
+    if doc_type in ("bank_documents", "bank_passbook"):
+        bank_match = re.search(r'(?:account|a/c|खाता)[\s\w.:-]*?(\d{4,18})\b', text, re.IGNORECASE)
+        if bank_match:
+            acc = bank_match.group(1)
+            last4 = acc[-4:] if len(acc) >= 4 else acc
+            return f"XXXX{last4}"
+        num_match = re.search(r'\b(\d{9,18})\b', text)
+        if num_match:
+            acc = num_match.group(1)
+            last4 = acc[-4:] if len(acc) >= 4 else acc
+            return f"XXXX{last4}"
+        return None
 
-    # 2. PAN (5 letters, 4 digits, 1 letter)
+    # 2. Aadhaar (12 digits, formatted or with keyword)
+    aadhaar_match = re.search(r'(?:aadhaar|uid|आधार)[\s\w.:-]*?(?:\d{4}[\s-]?){2}(\d{4})\b', text, re.IGNORECASE)
+    if not aadhaar_match:
+        aadhaar_match = re.search(r'\b\d{4}[\s-]\d{4}[\s-](\d{4})\b', text)
+    if aadhaar_match:
+        return f"XXXX-XXXX-{aadhaar_match.group(1)}"
+
+    # 3. PAN (5 letters, 4 digits, 1 letter)
     pan_match = re.search(r'\b[A-Z]{5}(\d{4})[A-Z]\b', text, re.IGNORECASE)
     if pan_match:
         return f"XXXXXX{pan_match.group(1)}X"
 
-    # 3. Income Certificate Number
+    # 4. Income Certificate Number
     inc_match = re.search(r'\b(INC-?\d{4}-?\d{4,6})\b', text, re.IGNORECASE)
     if inc_match:
         return inc_match.group(1).upper()
 
-    # 4. Land Record (Khasra / Khatauni)
+    # 5. Land Record (Khasra / Khatauni)
     land_match = re.search(r'\b([A-Z]{2}-[A-Z]{3}-\d{4}-\d{3,5})\b', text, re.IGNORECASE)
     if land_match:
         return land_match.group(1).upper()
 
-    # 5. Ration Card
+    # 6. Ration Card
     ration_match = re.search(r'\b(RC-[A-Z0-9-]{6,16})\b', text, re.IGNORECASE)
     if ration_match:
         return ration_match.group(1).upper()
 
-    # 6. Bank Account
-    bank_match = re.search(r'\b(\d{4,6})\b', text)
+    # 7. Generic Bank Account match (if keywords present)
+    bank_match = re.search(r'(?:account|a/c|खाता)[\s\w.:-]*?(\d{4,18})\b', text, re.IGNORECASE)
     if bank_match:
-        return f"XXXX{bank_match.group(1)}"
+        acc = bank_match.group(1)
+        last4 = acc[-4:] if len(acc) >= 4 else acc
+        return f"XXXX{last4}"
 
     return None
 
@@ -118,29 +229,40 @@ def extract_document_fields(
 
     if mime_type == "application/pdf":
         text = extract_text_from_pdf(content)
+    elif mime_type in ("image/jpeg", "image/png", "image/jpg"):
+        text = extract_text_from_image(content)
     else:
-        # Image text simulation / fallback
-        try:
-            # Check for ascii strings in binary
-            found_strings = re.findall(rb'[A-Za-z0-9 /:,-]{4,}', content[:8192])
-            text = " ".join(s.decode('latin1', errors='ignore') for s in found_strings)
-        except Exception:
-            text = ""
+        text = extract_text_from_image(content)
 
     # Dates and identifiers
     expires_on = parse_document_dates(text)
     masked_number = extract_masked_identifier(doc_type, text)
 
-    # Specific field extractions
+    # Specific field extractions with bilingual English and Hindi keyword parsing
     if doc_type == "income_certificate":
-        income_match = re.search(r'(?:annual\s+income|income)[\s:₹Rs.]*([0-9,]+)', text, re.IGNORECASE)
-        val = income_match.group(1) if income_match else "1,80,000"
-        extracted_fields.append({
-            "field": "certifiedAnnualIncome",
-            "label": "Certified Annual Income",
-            "value": f"₹{val}",
-            "confidence": 0.95,
-        })
+        income_match = re.search(
+            r'(?:annual\s+income|total\s+income|family\s+income|gross\s+income|income|(?:सकल\s+|कुल\s+|पारिवारिक\s+)?वार्षिक\s*आय|आय)[\s:₹Rs.‐\-]*([0-9,]+)',
+            text,
+            re.IGNORECASE,
+        )
+        if not income_match:
+            income_match = re.search(r'(?:₹|rs\.?|inr)[\s:‐\-]*([0-9]{1,3}(?:,[0-9]{2,3})+|[0-9]{4,7})\b', text, re.IGNORECASE)
+
+        if income_match:
+            val = income_match.group(1)
+            extracted_fields.append({
+                "field": "certifiedAnnualIncome",
+                "label": "Certified Annual Income",
+                "value": f"₹{val}",
+                "confidence": 0.95,
+            })
+        else:
+            consistency_issues.append({
+                "field": "certifiedAnnualIncome",
+                "severity": "warning",
+                "message": "Certified annual income could not be reliably extracted without contextual keywords.",
+            })
+
         if expires_on:
             extracted_fields.append({
                 "field": "validUntil",
@@ -150,30 +272,66 @@ def extract_document_fields(
             })
 
     elif doc_type == "land_record":
-        acres_match = re.search(r'([0-9.]+)\s*(?:acres|acre|hectare|hectares)', text, re.IGNORECASE)
-        val = acres_match.group(1) if acres_match else "1.8"
-        extracted_fields.append({
-            "field": "parcelArea",
-            "label": "Parcel Area",
-            "value": f"{val} Acres",
-            "confidence": 0.92,
-        })
+        acres_match = re.search(
+            r'([0-9.]+)\s*(?:acres|acre|hectare|hectares|एकड़|हेक्टेयर)',
+            text,
+            re.IGNORECASE,
+        )
+        if not acres_match:
+            acres_match = re.search(r'(?:parcel\s+area|land\s+area|area|क्षेत्रफल)[\s:.]*([0-9.]+)', text, re.IGNORECASE)
+
+        if acres_match:
+            val = acres_match.group(1)
+            extracted_fields.append({
+                "field": "parcelArea",
+                "label": "Parcel Area",
+                "value": f"{val} Acres",
+                "confidence": 0.92,
+            })
+        else:
+            consistency_issues.append({
+                "field": "parcelArea",
+                "severity": "warning",
+                "message": "Parcel area could not be reliably extracted from land records.",
+            })
 
     elif doc_type == "ration_card":
-        extracted_fields.append({
-            "field": "cardType",
-            "label": "Card Type",
-            "value": "Priority Household (PHH)",
-            "confidence": 0.94,
-        })
+        card_type_match = re.search(r'\b(AAY|PHH|BPL|APL|Antyodaya|Priority Household|पात्र गृहस्थी|अंत्योदय)\b', text, re.IGNORECASE)
+        if card_type_match:
+            card_val = card_type_match.group(1).upper()
+            if any(k in card_val for k in ("PHH", "PRIORITY", "पात्र")):
+                card_val = "Priority Household (PHH)"
+            elif any(k in card_val for k in ("AAY", "ANTYODAYA", "अंत्योदय")):
+                card_val = "Antyodaya Anna Yojana (AAY)"
+            extracted_fields.append({
+                "field": "cardType",
+                "label": "Card Type",
+                "value": card_val,
+                "confidence": 0.94,
+            })
+        else:
+            consistency_issues.append({
+                "field": "cardType",
+                "severity": "warning",
+                "message": "Ration card category could not be reliably extracted from document.",
+            })
 
     elif doc_type == "identity_proof":
-        extracted_fields.append({
-            "field": "documentType",
-            "label": "Identity Document",
-            "value": "Aadhaar Card",
-            "confidence": 0.99,
-        })
+        id_doc_val = None
+        if re.search(r'(?:aadhaar|uid|आधार)', text, re.IGNORECASE) or (masked_number and masked_number.startswith("XXXX-XXXX")):
+            id_doc_val = "Aadhaar Card"
+        elif re.search(r'(?:pan\s+card|permanent\s+account)', text, re.IGNORECASE) or (masked_number and masked_number.startswith("XXXXXX")):
+            id_doc_val = "PAN Card"
+        elif re.search(r'(?:voter|epic|निर्वाचन)', text, re.IGNORECASE):
+            id_doc_val = "Voter ID"
+
+        if id_doc_val:
+            extracted_fields.append({
+                "field": "documentType",
+                "label": "Identity Document",
+                "value": id_doc_val,
+                "confidence": 0.99,
+            })
 
     # Consistency checks against user profile
     if profile_dict:
@@ -215,7 +373,13 @@ def process_document_job(
     # Determine final state
     final_state = "extracted"
     notes = "Document metadata extracted successfully. Official authority verification was not performed."
-    if expires_on:
+
+    # If extraction is uncertain or critical fields are missing, mark as needs_attention
+    has_warning_issues = any(i.get("severity") in ("warning", "error") for i in issues)
+    if not extracted_fields or has_warning_issues:
+        final_state = "needs_attention"
+        notes = "Document processing completed with uncertain or missing extractions. Manual verification required."
+    elif expires_on:
         if expires_on <= today:
             final_state = "needs_attention"
             notes = f"Document expired on {expires_on.isoformat()}. Renewal required."

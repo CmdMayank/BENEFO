@@ -245,7 +245,24 @@ async def voice_chat(
                     }]
 
                     # Formulate speech-ready grounded reply
-                    if plan.detected_language == "hi":
+                    is_flagship_verified = scheme_def["public_id"] in ("pm-kisan", "ayushman-bharat", "pm-awas-gramin", "sukanya-samriddhi", "up-kisan-pension")
+                    matched_scheme_card["isVerified"] = is_flagship_verified
+                    matched_scheme_card["policyStatus"] = "verified" if is_flagship_verified else "provisional"
+
+                    if not is_flagship_verified:
+                        eval_res["status"] = "needs_information"
+                        if plan.detected_language == "hi":
+                            reply_text = (
+                                f"कृपया ध्यान दें कि {scheme_def['name']} एक अनंतिम (provisional) योजना है जिसकी राजपत्र सत्यापन प्रक्रिया लंबित है। "
+                                f"अंतिम पात्रता निर्णय केवल सत्यापित फ्लैगशिप योजनाओं के लिए दिया जा सकता है। कृपया आधिकारिक पोर्टल {scheme_def['official_url']} पर दिशानिर्देश देखें।"
+                            )
+                        else:
+                            reply_text = (
+                                f"Please note that {scheme_def['name']} is a provisional scheme awaiting official gazette verification. "
+                                f"Definitive eligibility decisions are restricted to verified flagship policies. "
+                                f"Please consult the official portal at {scheme_def['official_url']}."
+                            )
+                    elif plan.detected_language == "hi":
                         if eval_res["status"] == "eligible":
                             reply_text = (
                                 f"आधिकारिक सरकारी नियमों के अनुसार, आप {scheme_def['name']} ({scheme_def['financial_benefit']}) के लिए पूरी तरह पात्र हैं। "

@@ -14,6 +14,14 @@ from app.api.v1.endpoints.profile import (
 
 router = APIRouter()
 
+VERIFIED_FLAGSHIP_SCHEMES = {
+    "pm-kisan",
+    "ayushman-bharat",
+    "pm-awas-gramin",
+    "sukanya-samriddhi",
+    "up-kisan-pension",
+}
+
 
 @router.get("/dashboard")
 async def get_dashboard(
@@ -72,13 +80,19 @@ async def get_dashboard(
         )
         status = eval_res["status"]
 
-        if status == "eligible":
+        is_verified = public_id in VERIFIED_FLAGSHIP_SCHEMES
+        if not is_verified:
+            # Restrict provisional schemes from definitive eligibility decisions
+            if status in ("eligible", "not_eligible"):
+                status = "needs_information"
+
+        if status == "eligible" and is_verified:
             eligible_count += 1
         elif status == "needs_information":
             needs_info_count += 1
 
         # Match score calculation
-        match_score = 95 if status == "eligible" else (75 if status == "needs_information" else 40)
+        match_score = 95 if (status == "eligible" and is_verified) else (75 if status == "needs_information" else 40)
         if state_match:
             match_score = min(match_score + 5, 100)
 
@@ -93,6 +107,8 @@ async def get_dashboard(
             "matchScore": match_score,
             "requiredDocuments": req_docs,
             "officialUrl": official_url,
+            "isVerified": is_verified,
+            "policyStatus": "verified" if is_verified else "provisional",
         }
 
         if state_match:

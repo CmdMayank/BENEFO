@@ -33,7 +33,7 @@ def seed_demo_users():
         from app.core.auth import DEMO_ADMIN_UUID, DEMO_CITIZEN_UUID
         from app.core.db import get_ssl_kwargs
         ssl_kwargs = get_ssl_kwargs()
-        with psycopg.connect(url, **ssl_kwargs) as conn:
+        with psycopg.connect(url, connect_timeout=3, **ssl_kwargs) as conn:
             with conn.cursor() as cur:
                 cur.execute("""
                     INSERT INTO auth.users (id, aud, role, email, is_sso_user, is_anonymous)

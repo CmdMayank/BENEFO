@@ -1,4 +1,4 @@
-import os
+﻿import os
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Generator, Optional
@@ -13,7 +13,7 @@ def get_ssl_kwargs() -> dict:
     Returns SSL configuration using verified Supabase CA certificate if available.
     Never disables TLS or certificate verification.
     """
-    env_cert = os.getenv("SUPABASE_SSL_CERT") or os.getenv("SSL_CERT_FILE")
+    env_cert = get_settings().SUPABASE_SSL_CERT or os.getenv("SSL_CERT_FILE")
     if env_cert and os.path.exists(env_cert):
         return {"sslrootcert": env_cert, "sslmode": "verify-full"}
 
@@ -26,7 +26,7 @@ def get_ssl_kwargs() -> dict:
     for p in candidate_paths:
         if os.path.exists(p):
             return {"sslrootcert": p, "sslmode": "verify-full"}
-    return {}
+    raise RuntimeError("Supabase TLS CA certificate not found. Configure SUPABASE_SSL_CERT.")
 
 
 def get_connection_url() -> str:

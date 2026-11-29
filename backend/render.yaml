@@ -1,12 +1,25 @@
+# ==============================================================================
+# BENEFO Render Deployment Blueprint
+# Region: singapore (Closest available Render region to Mumbai Supabase instance)
+# Latency: ~30-40ms to Mumbai (vs ~250ms for US regions)
+# ==============================================================================
+
 services:
-  # 1. BENEFO API Web Service (FastAPI)
+  # ----------------------------------------------------------------------------
+  # 1. BENEFO Web API Service (FastAPI)
+  # Plan: free (512 MB RAM, spins down after 15 min inactivity)
+  # Zero-Cost Background Processing: In-process lifespan worker enabled via
+  # RUN_IN_PROCESS_WORKER=true. When the web service is active, background tasks
+  # run inside FastAPI. To maintain continuous 12h ingestion without paid worker,
+  # use a free external health-ping (e.g. cron-job.org / GitHub Actions) to keep alive.
+  # ----------------------------------------------------------------------------
   - type: web
     name: benefo-api
-    runtime: python
-    plan: starter
-    region: oregon
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    rootDir: backend
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /api/v1/health/live
     autoDeploy: false
     envVars:
@@ -16,44 +29,56 @@ services:
         value: production
       - key: DEBUG
         value: "false"
+      - key: PROJECT_NAME
+        value: "BENEFO API"
+      - key: API_V1_STR
+        value: "/api/v1"
+
+      # Supabase Authentication & Private Storage
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: citizen-documents
+
+      # Restricted Database Credentials & TLS Verification
+      # Format: postgresql://benefo_api:[password]@[host]:[port]/postgres?sslmode=verify-full
       - key: SUPABASE_DB_URL
         sync: false
+      - key: SUPABASE_SSL_CERT
+        sync: false
+
+      # Multilingual LLM Integration (gemini-3.6-flash primary)
       - key: LLM_PROVIDER
         value: gemini
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
         value: gemini-3.6-flash
-      - key: CORS_ORIGINS
-        value: '["https://benefo.vercel.app","http://localhost:5173","http://localhost:3000"]'
+      - key: LLM_TIMEOUT_SECONDS
+        value: "10.0"
+      - key: LLM_MAX_RETRIES
+        value: "2"
 
-  # 2. BENEFO Background Ingestion & Notification Worker
-  - type: worker
-    name: benefo-worker
-    runtime: python
-    plan: starter
-    region: oregon
-    buildCommand: pip install -r requirements.txt
-    startCommand: python -m app.worker
-    autoDeploy: false
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.12.10
-      - key: ENVIRONMENT
-        value: production
-      - key: SUPABASE_DB_URL
-        sync: false
+      # Document OCR & Feature Configuration
+      - key: ENABLE_DOCUMENT_OCR
+        value: "true"
+      - key: ENABLED_FEATURES
+        value: '["core","ingestion","voice","documents"]'
+
+      # Zero-Cost Background Worker inside Web Process
+      - key: RUN_IN_PROCESS_WORKER
+        value: "true"
       - key: INGESTION_INTERVAL_HOURS
         value: "12"
-      - key: LLM_PROVIDER
-        value: gemini
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GEMINI_MODEL
-        value: gemini-3.6-flash
+
+      # Exact Frontend CORS Configuration
+      - key: CORS_ORIGINS
+        value: '["https://benefo.vercel.app","http://localhost:5173","http://localhost:3000","http://127.0.0.1:5173"]'
+
+  # ----------------------------------------------------------------------------

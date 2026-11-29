@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager
 from uuid import uuid4
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
@@ -49,6 +51,26 @@ class RequestIdMiddleware:
         await self.app(scope, receive, send_wrapper)
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    worker_task = None
+    scheduler = None
+    if settings.RUN_IN_PROCESS_WORKER:
+        try:
+            from app.core.scheduler import IngestionScheduler
+            scheduler = IngestionScheduler()
+            worker_task = asyncio.create_task(scheduler.run_scheduler_loop())
+        except Exception:
+            pass
+    yield
+    if scheduler and worker_task:
+        scheduler.stop()
+        try:
+            await asyncio.wait_for(worker_task, timeout=5.0)
+        except (asyncio.TimeoutError, asyncio.CancelledError, Exception):
+            pass
+
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
@@ -56,6 +78,7 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json" if settings.DEBUG else None,
     docs_url=f"{settings.API_V1_STR}/docs" if settings.DEBUG else None,
     redoc_url=None,
+    lifespan=lifespan,
 )
 
 # 1. CORS Middleware
