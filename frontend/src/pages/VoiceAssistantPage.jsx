@@ -65,9 +65,9 @@ export default function VoiceAssistantPage() {
   ];
 
   return (
-    <div className="h-[calc(100vh-8rem)] flex flex-col max-w-5xl mx-auto pb-4">
+    <div className="min-h-[calc(100dvh-6.5rem)] sm:h-[calc(100dvh-8rem)] flex flex-col max-w-5xl mx-auto pb-4">
       {/* Top Studio Controls Bar */}
-      <div className="flex items-center justify-between pb-4 border-b border-slate-200/80 mb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200/80 mb-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 flex items-center gap-2">
             <span>Voice Assistant Studio</span>

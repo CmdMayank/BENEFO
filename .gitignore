@@ -54,6 +54,7 @@ venv.bak/
 .env.production.local
 *.env
 !*.env.example
+*.crt
 
 # Testing & Coverage
 .coverage

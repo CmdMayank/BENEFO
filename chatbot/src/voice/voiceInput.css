@@ -1,0 +1,534 @@
+/* ==========================================================================
+   Voice Input Panel, Native Recorder, and Wispr Flow Guide Styles
+   Scoped strictly under .ss-widget to avoid host website CSS conflicts.
+   ========================================================================== */
+
+.ss-widget .ss-voice-panel {
+  margin: 0 12px 8px;
+  padding: 10px 12px 12px;
+  background-color: var(--ss-white);
+  border: 1px solid var(--ss-border);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(23, 45, 36, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ss-widget .ss-voice-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--ss-border);
+  padding-bottom: 8px;
+}
+
+.ss-widget .ss-voice-panel__tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: var(--ss-bg);
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.ss-widget .ss-voice-panel__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--ss-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ss-widget .ss-voice-panel__tab--active {
+  background-color: var(--ss-white);
+  color: var(--ss-primary);
+  box-shadow: 0 1px 2px rgba(23, 45, 36, 0.08);
+}
+
+.ss-widget .ss-voice-panel__tab:focus-visible {
+  outline: 2px solid var(--ss-focus);
+  outline-offset: 2px;
+}
+
+.ss-widget .ss-voice-panel__tab-icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* Native Recorder Panel */
+.ss-widget .ss-native-recorder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ss-widget .ss-native-recorder__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ss-widget .ss-native-recorder__provider {
+  font-size: 11.5px;
+  color: var(--ss-muted);
+}
+
+.ss-widget .ss-native-recorder__lang-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ss-widget .ss-native-recorder__lang-label {
+  font-size: 11.5px;
+  color: var(--ss-text);
+  font-weight: 500;
+}
+
+.ss-widget .ss-native-recorder__lang-select {
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--ss-border);
+  background-color: var(--ss-bg);
+  color: var(--ss-text);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.ss-widget .ss-native-recorder__lang-select:focus-visible {
+  outline: 2px solid var(--ss-focus);
+  outline-offset: 2px;
+}
+
+.ss-widget .ss-native-recorder__limit {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ss-muted);
+}
+
+.ss-widget .ss-native-recorder__privacy {
+  margin: 0;
+  font-size: 11px;
+  color: var(--ss-muted);
+  line-height: 1.35;
+}
+
+.ss-widget .ss-asr-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ss-widget .ss-asr-pill--unconfigured {
+  background-color: #fff8e6;
+  color: #6d4f08;
+  border: 1px solid #f0d799;
+}
+
+.ss-widget .ss-asr-pill--ready {
+  background-color: var(--ss-soft-green);
+  color: var(--ss-primary);
+  border: 1px solid var(--ss-border);
+}
+
+.ss-widget .ss-native-recorder__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ss-widget .ss-native-recorder__record-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  align-self: flex-start;
+}
+
+.ss-widget .ss-native-recorder__btn-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.ss-widget .ss-native-recorder__live {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: #fff5f5;
+  border: 1px solid #f3b5b5;
+}
+
+.ss-widget .ss-native-recorder__live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b42318;
+}
+
+.ss-widget .ss-native-recorder__rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #d92d20;
+  animation: ss-rec-pulse 1.1s infinite ease-in-out;
+}
+
+@keyframes ss-rec-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+}
+
+.ss-widget .ss-native-recorder__live-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ss-widget .ss-native-recorder__stop-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid #b42318;
+  background-color: #b42318;
+  color: var(--ss-white);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ss-widget .ss-native-recorder__stop-btn:focus-visible {
+  outline: 2px solid #b42318;
+  outline-offset: 2px;
+}
+
+.ss-widget .ss-native-recorder__status {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ss-muted);
+}
+
+.ss-widget .ss-native-recorder__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ss-widget .ss-native-recorder__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ss-muted);
+}
+
+.ss-widget .ss-native-recorder__audio {
+  width: 100%;
+  height: 34px;
+}
+
+.ss-widget .ss-native-recorder__asr-note {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background-color: var(--ss-bg);
+  border: 1px solid var(--ss-border);
+  color: var(--ss-text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.ss-widget .ss-native-recorder__success {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background-color: var(--ss-soft-green);
+  color: var(--ss-primary);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.ss-widget .ss-native-recorder__error {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background-color: #fff5f5;
+  border: 1px solid #f3b5b5;
+  color: #8a1f17;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+/* Wispr Flow Guide (standalone or embedded inside VoiceInputPanel) */
+.ss-widget .ss-voice-guide {
+  margin: 0 12px 8px;
+  padding: 12px;
+  background-color: var(--ss-white);
+  border: 1px solid var(--ss-border);
+  border-radius: 12px;
+  box-shadow: 0 6px 18px rgba(23, 45, 36, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ss-widget .ss-voice-guide--embedded {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  max-height: none;
+  overflow: visible;
+}
+
+.ss-widget .ss-voice-guide__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ss-widget .ss-voice-guide__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ss-widget .ss-voice-guide__icon-badge {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background-color: var(--ss-soft-green);
+  color: var(--ss-primary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ss-widget .ss-voice-guide__icon {
+  width: 16px;
+  height: 16px;
+}
+
+.ss-widget .ss-voice-guide__title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ss-text);
+  line-height: 1.3;
+}
+
+.ss-widget .ss-voice-guide__status {
+  margin: 1px 0 0;
+  font-size: 11.5px;
+  color: var(--ss-muted);
+  line-height: 1.3;
+}
+
+.ss-widget .ss-voice-guide__close {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--ss-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.ss-widget .ss-voice-guide__close:hover {
+  background-color: var(--ss-soft-green);
+  color: var(--ss-primary);
+}
+
+.ss-widget .ss-voice-guide__close:focus-visible {
+  outline: 2px solid var(--ss-focus);
+  outline-offset: 2px;
+}
+
+.ss-widget .ss-voice-guide__close-icon {
+  width: 15px;
+  height: 15px;
+}
+
+.ss-widget .ss-voice-guide__alert {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background-color: #fff8e6;
+  border: 1px solid #f0d799;
+  color: #6d4f08;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.ss-widget .ss-voice-guide__steps {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ss-text);
+  line-height: 1.4;
+}
+
+.ss-widget .ss-voice-guide__kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--ss-border);
+  background-color: var(--ss-bg);
+  color: var(--ss-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ss-widget .ss-voice-guide__meta {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ss-muted);
+  line-height: 1.35;
+}
+
+.ss-widget .ss-voice-guide__details {
+  font-size: 12px;
+  color: var(--ss-muted);
+}
+
+.ss-widget .ss-voice-guide__summary {
+  cursor: pointer;
+  color: var(--ss-primary);
+  font-weight: 500;
+}
+
+.ss-widget .ss-voice-guide__summary:focus-visible {
+  outline: 2px solid var(--ss-focus);
+  outline-offset: 2px;
+}
+
+.ss-widget .ss-voice-guide__tips {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+
+.ss-widget .ss-voice-guide__footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ss-widget .ss-voice-guide__focus-btn,
+.ss-widget .ss-voice-guide__dismiss-btn {
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.ss-widget .ss-voice-guide__focus-btn {
+  border: 1px solid var(--ss-primary);
+  background-color: var(--ss-primary);
+  color: var(--ss-white);
+}
+
+.ss-widget .ss-voice-guide__focus-btn:hover {
+  background-color: var(--ss-primary-hover);
+}
+
+.ss-widget .ss-voice-guide__dismiss-btn {
+  border: 1px solid var(--ss-border);
+  background-color: var(--ss-bg);
+  color: var(--ss-text);
+}
+
+.ss-widget .ss-voice-guide__dismiss-btn:hover {
+  background-color: var(--ss-soft-green);
+}
+
+.ss-widget .ss-voice-guide__focus-btn:focus-visible,
+.ss-widget .ss-voice-guide__dismiss-btn:focus-visible {
+  outline: 2px solid var(--ss-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ss-widget .ss-native-recorder__rec-dot {
+    animation: none;
+  }
+}
+
+/* Voice Settings Panel (Phase 6) */
+.ss-widget .ss-voice-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ss-widget .ss-voice-settings__badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ss-widget .ss-voice-settings__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ss-text);
+  cursor: pointer;
+}
+
+.ss-widget .ss-voice-settings__toggle input {
+  accent-color: var(--ss-primary);
+}
+
+.ss-widget .ss-voice-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}

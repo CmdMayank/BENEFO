@@ -1,49 +1,121 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useVoice } from '../context/VoiceContext';
+import { api } from '../services/api';
 import {
-  Settings,
-  Globe,
   Volume2,
   ShieldCheck,
-  Trash2,
   LogOut,
   CheckCircle2,
-  Lock
+  AlertCircle,
 } from 'lucide-react';
 
 export default function SettingsPage() {
-  const { logout } = useAuth();
+  const { logout, isAuthenticated, user } = useAuth();
   const { language, setLanguage, isMuted, setIsMuted } = useVoice();
   const navigate = useNavigate();
 
-  const [speechRate, setSpeechRate] = useState("normal");
-  const [dataSavedToast, setDataSavedToast] = useState(false);
+  const [speechRate, setSpeechRate] = useState('normal');
+  const [settingsVersion, setSettingsVersion] = useState(1);
+  const [profileVersion, setProfileVersion] = useState(1);
+  const [statusMessage, setStatusMessage] = useState(null);
+  const [error, setError] = useState(null);
 
-  const handleLogout = () => {
-    logout();
+  const loadSettings = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const res = await api.settings.getMe();
+      const s = res?.settings;
+      if (s) {
+        if (s.language) setLanguage(s.language);
+        if (typeof s.ttsEnabled === 'boolean') setIsMuted(!s.ttsEnabled);
+        if (s.speechRate) setSpeechRate(s.speechRate);
+        if (typeof s.version === 'number') setSettingsVersion(s.version);
+      }
+      if (typeof res?.profileVersion === 'number') {
+        setProfileVersion(res.profileVersion);
+      }
+    } catch (err) {
+      setError(err?.message || 'Unable to load settings.');
+    }
+  }, [isAuthenticated, setLanguage, setIsMuted]);
+
+  useEffect(() => {
+    loadSettings();
+  }, [loadSettings, user?.id]);
+
+  const persistPatch = async (patch) => {
+    setError(null);
+    try {
+      const res = await api.settings.updateMe({
+        version: settingsVersion,
+        profileVersion,
+        ...patch,
+      });
+      if (typeof res?.settings?.version === 'number') {
+        setSettingsVersion(res.settings.version);
+      }
+      if (typeof res?.profileVersion === 'number') {
+        setProfileVersion(res.profileVersion);
+      }
+      setStatusMessage('Preferences saved.');
+      setTimeout(() => setStatusMessage(null), 2500);
+    } catch (err) {
+      setError(err?.message || 'Unable to save settings.');
+    }
+  };
+
+  const handleLanguageChange = (nextLang) => {
+    setLanguage(nextLang);
+    persistPatch({ language: nextLang });
+  };
+
+  const handleSpeechRateChange = (nextRate) => {
+    setSpeechRate(nextRate);
+    persistPatch({ speechRate: nextRate });
+  };
+
+  const handleTtsToggle = (enabled) => {
+    setIsMuted(!enabled);
+    persistPatch({ ttsEnabled: enabled });
+  };
+
+  const handleLogout = async () => {
+    await logout();
     navigate('/');
   };
 
   const handleClearCache = () => {
-    setDataSavedToast(true);
-    setTimeout(() => setDataSavedToast(false), 3000);
+    setStatusMessage('Local cache successfully cleared.');
+    setTimeout(() => setStatusMessage(null), 3000);
   };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-12">
       <div className="p-6 rounded-3xl bg-white border border-slate-200/80 shadow-soft">
-        <h1 className="text-2xl font-extrabold text-slate-900">Application Settings</h1>
+        <h1 className="text-2xl font-extrabold text-slate-900">
+          Application Settings
+        </h1>
         <p className="text-xs text-slate-500 mt-1">
           Customize your voice preferences, security, language, and privacy preferences.
         </p>
       </div>
 
-      {dataSavedToast && (
+      {statusMessage && (
         <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          <span>Local cache and session storage successfully cleared.</span>
+          <span>{statusMessage}</span>
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{error}</span>
         </div>
       )}
 
@@ -56,10 +128,12 @@ export default function SettingsPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Primary Spoken Language</label>
+            <label className="block font-semibold text-slate-700 mb-1">
+              Primary Spoken Language
+            </label>
             <select
               value={language}
-              onChange={(e) => setLanguage(e.target.value)}
+              onChange={(e) => handleLanguageChange(e.target.value)}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
             >
               <option value="en">English (India)</option>
@@ -68,10 +142,12 @@ export default function SettingsPage() {
           </div>
 
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">AI Voice Speech Pace</label>
+            <label className="block font-semibold text-slate-700 mb-1">
+              AI Voice Speech Pace
+            </label>
             <select
               value={speechRate}
-              onChange={(e) => setSpeechRate(e.target.value)}
+              onChange={(e) => handleSpeechRateChange(e.target.value)}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
             >
               <option value="slow">Slow & Clear (Rural Dialect Friendly)</option>
@@ -86,7 +162,7 @@ export default function SettingsPage() {
             <input
               type="checkbox"
               checked={!isMuted}
-              onChange={(e) => setIsMuted(!e.target.checked)}
+              onChange={(e) => handleTtsToggle(e.target.checked)}
               className="rounded text-purple-600 focus:ring-purple-400"
             />
             <span>Enable Automatic Text-to-Speech audio response playback</span>
@@ -102,7 +178,7 @@ export default function SettingsPage() {
         </h3>
 
         <p className="text-xs text-slate-600 leading-relaxed">
-          BENEFO processes citizen identification solely for eligibility rule evaluation. Documents and personal details are encrypted at rest with AES-256 standard and are never sold or shared with commercial third parties.
+          BENEFO processes citizen identification solely for eligibility rule evaluation. Documents and personal details are encrypted at rest and never shared with third-party advertisers.
         </p>
 
         <div className="pt-2 flex flex-wrap gap-3">
@@ -116,10 +192,12 @@ export default function SettingsPage() {
       </div>
 
       {/* Account Session & Logout */}
-      <div className="p-6 rounded-3xl bg-white border border-rose-200/80 shadow-soft flex items-center justify-between">
+      <div className="p-6 rounded-3xl bg-white border border-rose-200/80 shadow-soft flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h4 className="text-sm font-bold text-rose-900">Sign Out of Account</h4>
-          <p className="text-xs text-slate-500">End your active citizen portal session on this device.</p>
+          <p className="text-xs text-slate-500">
+            End your active citizen portal session on this device.
+          </p>
         </div>
 
         <button

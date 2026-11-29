@@ -1,0 +1,46 @@
+{
+  "name": "scheme-sahayak-widget",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist-widget/scheme-sahayak-widget.cjs",
+  "module": "./dist-widget/scheme-sahayak-widget.js",
+  "exports": {
+    ".": {
+      "import": "./dist-widget/scheme-sahayak-widget.js",
+      "require": "./dist-widget/scheme-sahayak-widget.cjs",
+      "default": "./dist-widget/scheme-sahayak-widget.js"
+    },
+    "./styles": "./dist-widget/scheme-sahayak-widget.css",
+    "./source": "./src/index.js"
+  },
+  "files": [
+    "dist-widget",
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:widget": "vite build --config vite.widget.config.js",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "preview": "vite preview"
+  },
+  "peerDependencies": {
+    "react": "^18.0.0 || ^19.0.0",
+    "react-dom": "^18.0.0 || ^19.0.0"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "jsdom": "^31.0.1",
+    "oxlint": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

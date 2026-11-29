@@ -16,7 +16,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 
-export default function Sidebar() {
+export default function Sidebar({ mobile = false }) {
   const { user, logout } = useAuth();
   const { completionScore } = useProfile();
   const navigate = useNavigate();
@@ -37,7 +37,13 @@ export default function Sidebar() {
   ];
 
   return (
-    <aside className="w-64 bg-white border-r border-slate-200/80 flex flex-col justify-between shrink-0 h-screen sticky top-0 hidden lg:flex select-none">
+    <aside
+      className={
+        mobile
+          ? 'w-full bg-white flex flex-col justify-between min-h-full select-none'
+          : 'w-64 bg-white border-r border-slate-200/80 flex-col justify-between shrink-0 h-screen sticky top-0 hidden lg:flex select-none'
+      }
+    >
       {/* Top Branding */}
       <div>
         <div className="h-20 px-6 flex items-center border-b border-slate-100">
