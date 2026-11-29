@@ -30,7 +30,7 @@ export default function AppNavbar({ onToggleMobileSidebar }) {
   };
 
   return (
-    <header className="h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 px-4 sm:px-6 lg:px-8 flex items-center justify-between">
+    <header className="h-16 sm:h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2">
       {/* Left: Mobile Menu Button & Search Input */}
       <div className="flex items-center gap-3">
         <button
@@ -93,7 +93,7 @@ export default function AppNavbar({ onToggleMobileSidebar }) {
           </button>
 
           {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-elevated border border-slate-200/80 p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
+            <div className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 top-16 sm:top-auto sm:mt-2 sm:w-96 bg-white rounded-2xl shadow-elevated border border-slate-200/80 p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <div className="flex items-center gap-2">
                   <h4 className="text-sm font-bold text-slate-900">Notifications</h4>

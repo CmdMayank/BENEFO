@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { useDocuments } from '../context/DocumentContext';
 import { documentCategories } from '../data/mockDocuments';
+import { api, isMockDataMode } from '../services/api';
 import {
-  FolderLock,
   UploadCloud,
   FileText,
   ShieldCheck,
@@ -13,54 +13,95 @@ import {
   Eye,
   Plus,
   Sparkles,
-  X
+  ExternalLink,
+  X,
 } from 'lucide-react';
 
 export default function DocumentsPage() {
   const {
-    documents,
     filteredDocuments,
     activeCategory,
     setActiveCategory,
+    loading,
+    uploading,
+    error,
     uploadDocument,
-    deleteDocument
+    deleteDocument,
   } = useDocuments();
 
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState(null);
+
+  const handleOpenPreview = async (doc) => {
+    setPreviewDoc(doc);
+    setPreviewUrl(null);
+    setPreviewError(null);
+    if (isMockDataMode()) {
+      return;
+    }
+    setPreviewLoading(true);
+    try {
+      const res = await api.documents.getDownloadUrl(doc.id);
+      if (res?.url) {
+        setPreviewUrl(res.url);
+      } else {
+        setPreviewError('No preview URL returned for this document.');
+      }
+    } catch (err) {
+      setPreviewError(err?.message || 'Unable to load document preview.');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const handleClosePreview = () => {
+    setPreviewDoc(null);
+    setPreviewUrl(null);
+    setPreviewError(null);
+  };
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [uploadForm, setUploadForm] = useState({
-    name: "",
-    category: "Identity Proof",
-    documentNumber: ""
+    name: '',
+    category: 'Identity Proof',
+    documentNumber: '',
+    file: null,
   });
   const [dragActive, setDragActive] = useState(false);
 
-  const handleFileDrop = (e) => {
+  const handleFileDrop = async (e) => {
     e.preventDefault();
     setDragActive(false);
     if (e.dataTransfer.files && e.dataTransfer.files[0]) {
       const file = e.dataTransfer.files[0];
-      uploadDocument({
-        name: file.name.replace(/\.[^/.]+$/, ""),
-        category: "Identity Proof",
-        fileSize: (file.size / (1024 * 1024)).toFixed(1) + " MB",
-        fileType: file.type
+      await uploadDocument({
+        file,
+        name: file.name.replace(/\.[^/.]+$/, ''),
+        category: 'Identity Proof',
+        fileSize: (file.size / (1024 * 1024)).toFixed(1) + ' MB',
+        fileType: file.type,
       });
     }
   };
 
-  const handleManualUpload = (e) => {
+  const handleManualUpload = async (e) => {
     e.preventDefault();
     if (uploadForm.name.trim()) {
-      uploadDocument({
+      const res = await uploadDocument({
+        file: uploadForm.file,
         name: uploadForm.name,
         category: uploadForm.category,
-        documentNumber: uploadForm.documentNumber || "DOC-" + Math.floor(1000 + Math.random() * 9000),
-        fileSize: "1.2 MB",
-        fileType: "application/pdf"
+        documentNumber: uploadForm.documentNumber || undefined,
+        fileSize: uploadForm.file
+          ? (uploadForm.file.size / (1024 * 1024)).toFixed(1) + ' MB'
+          : '1.2 MB',
+        fileType: uploadForm.file?.type || 'application/pdf',
       });
-      setUploadModalOpen(false);
-      setUploadForm({ name: "", category: "Identity Proof", documentNumber: "" });
+      if (res?.ok !== false) {
+        setUploadModalOpen(false);
+        setUploadForm({ name: '', category: 'Identity Proof', documentNumber: '', file: null });
+      }
     }
   };
 
@@ -123,6 +164,22 @@ export default function DocumentsPage() {
       </div>
 
       {/* Drag & Drop Upload Zone */}
+      {error && (
+        <div
+          role="alert"
+          className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading && (
+        <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-100 text-xs text-purple-800">
+          Loading document vault...
+        </div>
+      )}
+
       <div
         onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
         onDragLeave={() => setDragActive(false)}
@@ -167,8 +224,13 @@ export default function DocumentsPage() {
       </div>
 
       {/* Documents Grid / Table */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filteredDocuments.map((doc) => (
+      {!loading && filteredDocuments.length === 0 ? (
+        <div className="p-10 text-center rounded-3xl bg-white border border-slate-200/80 text-xs text-slate-500">
+          No documents found in this category. Upload a PDF, JPEG, or PNG document to get started.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredDocuments.map((doc) => (
           <div
             key={doc.id}
             className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-soft hover:shadow-elevated transition-all flex flex-col justify-between group"
@@ -209,9 +271,9 @@ export default function DocumentsPage() {
 
               <div className="flex items-center gap-1">
                 <button
-                  onClick={() => setPreviewDoc(doc)}
+                  onClick={() => handleOpenPreview(doc)}
                   className="p-1.5 rounded-lg text-slate-500 hover:text-purple-700 hover:bg-purple-50 transition-colors"
-                  title="Inspect Extracted Data"
+                  title="View Document & Extracted Data"
                 >
                   <Eye className="w-4 h-4" />
                 </button>
@@ -225,15 +287,16 @@ export default function DocumentsPage() {
               </div>
             </div>
           </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       {/* OCR Document Preview Modal */}
       {previewDoc && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 relative">
+          <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-slate-100 relative">
             <button
-              onClick={() => setPreviewDoc(null)}
+              onClick={handleClosePreview}
               className="absolute right-5 top-5 p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100"
             >
               <X className="w-5 h-5" />
@@ -250,6 +313,46 @@ export default function DocumentsPage() {
             </div>
 
             <div className="space-y-3">
+              {previewLoading && (
+                <div className="p-6 text-center rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                  Loading secure document preview...
+                </div>
+              )}
+
+              {previewError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                  {previewError}
+                </div>
+              )}
+
+              {previewUrl && (
+                <div className="space-y-2">
+                  {String(previewDoc.fileType || '').startsWith('image/') ? (
+                    <img
+                      src={previewUrl}
+                      alt={previewDoc.name}
+                      className="w-full max-h-96 object-contain rounded-xl border border-slate-200 bg-slate-50"
+                    />
+                  ) : (
+                    <iframe
+                      src={previewUrl}
+                      title={previewDoc.name}
+                      className="w-full h-96 rounded-xl border border-slate-200 bg-slate-50"
+                    />
+                  )}
+                  <div className="flex justify-end">
+                    <a
+                      href={previewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 hover:underline"
+                    >
+                      <span>Open / Download Original File</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </div>
+              )}
               <div className="p-3 bg-purple-50/70 rounded-xl border border-purple-100">
                 <span className="text-[11px] font-bold text-purple-900 block mb-1">AI Validation Summary</span>
                 <p className="text-xs text-purple-800 leading-relaxed">{previewDoc.verificationNotes}</p>
@@ -258,9 +361,24 @@ export default function DocumentsPage() {
               {previewDoc.extractedData && (
                 <div className="border border-slate-200 rounded-xl p-3 space-y-2">
                   <span className="text-xs font-bold text-slate-700 block">Extracted OCR Metadata:</span>
-                  {Object.entries(previewDoc.extractedData).map(([key, val]) => (
-                    <div key={key} className="flex items-center justify-between text-xs py-1 border-b border-slate-100 last:border-none">
-                      <span className="text-slate-500 capitalize">{key.replace(/([A-Z])/g, ' $1')}:</span>
+                  {(Array.isArray(previewDoc.extractedData)
+                    ? previewDoc.extractedData.map((entry, idx) =>
+                        typeof entry === 'object' && entry !== null
+                          ? [entry.label || entry.key || `Field ${idx + 1}`, entry.value || JSON.stringify(entry)]
+                          : [`Field ${idx + 1}`, String(entry)]
+                      )
+                    : Object.entries(previewDoc.extractedData).map(([k, v]) => [
+                        k,
+                        typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v),
+                      ])
+                  ).map(([key, val], idx) => (
+                    <div
+                      key={`${key}-${idx}`}
+                      className="flex items-center justify-between text-xs py-1 border-b border-slate-100 last:border-none"
+                    >
+                      <span className="text-slate-500 capitalize">
+                        {String(key).replace(/([A-Z])/g, ' $1')}:
+                      </span>
                       <span className="font-semibold text-slate-800">{val}</span>
                     </div>
                   ))}
@@ -269,7 +387,7 @@ export default function DocumentsPage() {
             </div>
 
             <button
-              onClick={() => setPreviewDoc(null)}
+              onClick={handleClosePreview}
               className="w-full mt-6 py-2.5 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800"
             >
               Close Preview
@@ -331,11 +449,32 @@ export default function DocumentsPage() {
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Select File (PDF, PNG, JPEG) *
+                </label>
+                <input
+                  type="file"
+                  required
+                  accept=".pdf,.png,.jpg,.jpeg"
+                  onChange={(e) => {
+                    const selected = e.target.files?.[0] || null;
+                    setUploadForm((prev) => ({
+                      ...prev,
+                      file: selected,
+                      name: prev.name || (selected ? selected.name.replace(/\.[^/.]+$/, '') : ''),
+                    }));
+                  }}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                />
+              </div>
+
               <button
                 type="submit"
-                className="w-full py-2.5 bg-violet-600 text-white rounded-xl text-xs font-bold hover:bg-violet-700 shadow-md transition-all"
+                disabled={uploading}
+                className="w-full py-2.5 bg-violet-600 text-white rounded-xl text-xs font-bold hover:bg-violet-700 disabled:opacity-60 shadow-md transition-all"
               >
-                Upload & Run OCR Verification
+                {uploading ? 'Uploading...' : 'Upload & Run OCR Verification'}
               </button>
             </form>
           </div>

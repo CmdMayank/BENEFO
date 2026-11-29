@@ -1,17 +1,20 @@
+import base64
 import hashlib
 import json
 import logging
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
-from app.core.auth import AuthenticatedUser, get_current_user
+from app.core.auth import AuthenticatedUser, get_current_user, get_optional_user
+from app.core.config import get_settings
 from app.core.db import get_db_connection
 from app.core.eligibility import compute_sha256, evaluate_scheme_eligibility
 from app.core.llm import LLMPlan, plan_conversation_turn
 from app.core.scheme_catalog_data import TRUSTED_GOVERNMENT_SCHEMES_REGISTRY
+from app.api.v1.endpoints.documents import parse_multipart_body
 
 logger = logging.getLogger(__name__)
 
@@ -37,6 +40,12 @@ class ChatRequest(BaseModel):
 
 class ResetRequest(BaseModel):
     version: int
+
+
+class SynthesizeRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=3000)
+    language: Optional[str] = "en"
+    sessionId: Optional[str] = None
 
 
 def calculate_age_from_dob(dob_str: Optional[str]) -> Optional[int]:
@@ -87,6 +96,63 @@ def fetch_citizen_profile_dict(cur, user_id: str) -> Tuple[int, dict]:
         "maritalStatus": row[15],
     }
     return profile_version, pdict
+
+
+def fetch_published_schemes_for_chat(cur) -> List[Dict[str, Any]]:
+    """
+    Loads all active published schemes (and their required documents) from PostgreSQL,
+    merged with TRUSTED_GOVERNMENT_SCHEMES_REGISTRY as fallback definitions.
+    """
+    cur.execute("""
+        SELECT
+            s.public_id,
+            pv.name,
+            pv.sector,
+            pv.category,
+            pv.short_description,
+            pv.financial_benefit,
+            pv.eligible_audience,
+            pv.official_url,
+            pv.source_portal,
+            pv.rules,
+            COALESCE(
+                (SELECT array_agg(pr.label ORDER BY pr.position)
+                 FROM benefo.policy_requirements pr
+                 WHERE pr.policy_version_id = pv.id),
+                '{}'::text[]
+            ) AS req_docs
+        FROM benefo.schemes s
+        JOIN benefo.policy_versions pv ON s.current_policy_id = pv.id
+        WHERE s.active = true AND pv.state = 'published'
+        ORDER BY pv.name ASC;
+    """)
+    db_schemes: Dict[str, Dict[str, Any]] = {}
+    for row in cur.fetchall():
+        pub_id, name, sector, category, short_desc, benefit, audience, official_url, source_portal, rules_raw, req_docs = row
+        parsed_rules = rules_raw if isinstance(rules_raw, dict) else (json.loads(rules_raw) if rules_raw else {"schemaVersion": 2, "rules": []})
+        db_schemes[pub_id] = {
+            "public_id": pub_id,
+            "name": name,
+            "sector": sector or "",
+            "category": category or "",
+            "short_description": short_desc or "",
+            "financial_benefit": benefit or "",
+            "eligible_audience": audience or "",
+            "official_url": official_url or "",
+            "source": {"name": source_portal or "Official Government Portal"},
+            "rules": parsed_rules,
+            "required_documents": list(req_docs or []),
+            "tags": [],
+        }
+
+    for reg in TRUSTED_GOVERNMENT_SCHEMES_REGISTRY:
+        pid = reg["public_id"]
+        if pid not in db_schemes:
+            db_schemes[pid] = reg
+        elif not db_schemes[pid].get("required_documents") and reg.get("required_documents"):
+            db_schemes[pid]["required_documents"] = reg["required_documents"]
+
+    return list(db_schemes.values())
 
 
 @router.post("/chat")
@@ -145,14 +211,17 @@ async def voice_chat(
                         "suggestedProfileUpdates": grounding.get("suggestedProfileUpdates", []),
                     }
 
-            # 2. Fetch profile and plan turn with LLM adapter
+            # 2. Fetch profile, published schemes catalog, and plan turn with LLM adapter
             profile_ver, citizen_profile = fetch_citizen_profile_dict(cur, user_id)
+            all_schemes = fetch_published_schemes_for_chat(cur)
             plan: LLMPlan = await plan_conversation_turn(
                 user_message=req_message,
                 requested_language=req_lang,
-                citizen_profile=citizen_profile
+                citizen_profile=citizen_profile,
+                available_schemes=all_schemes,
             )
             detected_lang = plan.detected_language
+            db_lang = "hi" if detected_lang in ("hi", "hinglish") else "en"
 
             # 3. Conversation resolution
             if conv_id:
@@ -177,7 +246,7 @@ async def voice_chat(
                 conv_id = uuid.uuid4()
                 conv_version = 1
                 conv_epoch = 1
-                conv_lang = detected_lang
+                conv_lang = db_lang
                 next_seq = 1
                 cur.execute("""
                     INSERT INTO benefo.conversations (
@@ -205,7 +274,7 @@ async def voice_chat(
                     %s, %s, %s, %s, %s, %s,
                     'user', %s, %s, 'completed', %s, now()
                 );
-            """, (user_msg_id, user_id, conv_id, conv_epoch, next_seq, client_msg_id, detected_lang, req_message, user_op_id))
+            """, (user_msg_id, user_id, conv_id, conv_epoch, next_seq, client_msg_id, db_lang, req_message, user_op_id))
 
             matched_scheme_card = None
             evaluation = None
@@ -213,10 +282,90 @@ async def voice_chat(
             sources = []
             missing_profile_info = []
 
-            # 6. Scheme Matching & Deterministic Eligibility Verification
-            if plan.target_scheme_id:
-                # Find scheme definition
-                scheme_def = next((s for s in TRUSTED_GOVERNMENT_SCHEMES_REGISTRY if s["public_id"] == plan.target_scheme_id), None)
+            # 6. Scheme Matching, Requirements, Profile Recommendations & Eligibility Verification
+            scheme_by_id = {s["public_id"]: s for s in all_schemes}
+
+            if plan.intent == "requirements":
+                target_def = scheme_by_id.get(plan.target_scheme_id) if plan.target_scheme_id else None
+                if not target_def:
+                    # Try matching scheme name in query
+                    q_low = req_message.lower()
+                    target_def = next(
+                        (s for s in all_schemes if s["public_id"].lower() in q_low or s["name"].lower() in q_low),
+                        None,
+                    )
+                if target_def:
+                    docs = target_def.get("required_documents") or []
+                    matched_scheme_card = {
+                        "id": target_def["public_id"],
+                        "name": target_def["name"],
+                        "sector": target_def["sector"],
+                        "shortDescription": target_def["short_description"],
+                        "financialBenefit": target_def["financial_benefit"],
+                        "officialUrl": target_def["official_url"],
+                        "requiredDocuments": docs,
+                        "schemeVersion": 1,
+                        "contentLanguage": plan.detected_language,
+                    }
+                    doc_list_text = ", ".join(docs) if docs else "standard identity and address proof (see official portal)"
+                    if plan.detected_language == "hi":
+                        reply_text = f"{target_def['name']} के लिए आवश्यक दस्तावेज़: {doc_list_text}।"
+                    elif plan.detected_language == "hinglish":
+                        reply_text = f"{target_def['name']} ke liye zaroori documents: {doc_list_text}."
+                    else:
+                        reply_text = f"Required documents for {target_def['name']}: {doc_list_text}."
+                else:
+                    reply_text = plan.direct_reply or (
+                        "Please specify which scheme you want the document checklist for (e.g., PM-KISAN, Ayushman Bharat, or Post Matric Scholarship)."
+                    )
+            elif plan.intent == "profile_recommendations":
+                eligible_matches = []
+                near_matches = []
+                for s in all_schemes:
+                    if not s.get("rules"):
+                        continue
+                    res = evaluate_scheme_eligibility(
+                        rules_json=s["rules"],
+                        profile_dict=citizen_profile,
+                        scheme_metadata=s,
+                    )
+                    if res.get("status") == "eligible":
+                        eligible_matches.append((s, res))
+                    elif res.get("status") == "needs_information":
+                        near_matches.append((s, res))
+
+                chosen = (eligible_matches + near_matches)[:3]
+                if chosen:
+                    recommendations = [
+                        {
+                            "id": s["public_id"],
+                            "name": s["name"],
+                            "sector": s["sector"],
+                            "shortDescription": s["short_description"],
+                            "financialBenefit": s["financial_benefit"],
+                            "officialUrl": s["official_url"],
+                            "schemeVersion": 1,
+                            "contentLanguage": plan.detected_language,
+                        }
+                        for s, _ in chosen
+                    ]
+                    names = ", ".join(s["name"] for s, _ in chosen)
+                    if plan.is_live_ai and plan.direct_reply:
+                        reply_text = plan.direct_reply
+                    elif eligible_matches:
+                        reply_text = (
+                            f"Based on your profile ({citizen_profile.get('primaryOccupation') or 'Citizen'}, {citizen_profile.get('state') or 'India'}), "
+                            f"you qualify or closely match: {names}. Ask about any of these for full eligibility details or required documents."
+                        )
+                    else:
+                        reply_text = (
+                            f"To give exact scheme recommendations from your profile, complete a few missing profile details. Potential matches include: {names}."
+                        )
+                else:
+                    reply_text = plan.direct_reply or "Please update your profile details (age, occupation, annual income, state) so I can recommend matching schemes."
+            elif plan.target_scheme_id and plan.intent in ("check_eligibility", "explain"):
+                # Find scheme definition in DB or registry
+                scheme_def = scheme_by_id.get(plan.target_scheme_id)
                 if scheme_def:
                     # Deterministic eligibility evaluation - engine makes the decision, never the LLM!
                     eval_res = evaluate_scheme_eligibility(
@@ -301,27 +450,75 @@ async def voice_chat(
                 else:
                     reply_text = plan.direct_reply or "Could not locate the requested scheme in reviewed government records."
             elif plan.intent == "discover":
-                # Provide top relevant schemes as recommendations
-                top_schemes = TRUSTED_GOVERNMENT_SCHEMES_REGISTRY[:3]
-                recommendations = [
-                    {
-                        "id": s["public_id"],
-                        "name": s["name"],
-                        "sector": s["sector"],
-                        "shortDescription": s["short_description"],
-                        "financialBenefit": s["financial_benefit"],
-                        "officialUrl": s["official_url"],
-                        "schemeVersion": 1,
-                        "contentLanguage": plan.detected_language,
-                    }
-                    for s in top_schemes
-                ]
-                if plan.detected_language == "hi":
-                    names = ", ".join(s["name"] for s in top_schemes)
-                    reply_text = f"नमस्ते! BENEFO में आपका स्वागत है। हमने आपके लिए शीर्ष आधिकारिक सरकारी योजनाएं खोजी हैं: {names}। आप किसी भी योजना के बारे में विस्तार से पूछ सकते हैं।"
+                # Score schemes against user message keywords + domain synonyms
+                query_lower = req_message.lower()
+                raw_tokens = [t.strip(".,?!'\"") for t in query_lower.split() if len(t.strip(".,?!'\"")) >= 3]
+                synonym_map = {
+                    "scholarship": ["education", "student", "fellowship", "school", "college", "merit", "tuition", "nsp"],
+                    "student": ["education", "scholarship", "fellowship", "school", "college", "youth", "skill"],
+                    "study": ["education", "scholarship", "fellowship"],
+                    "farmer": ["kisan", "agriculture", "crop", "land", "irrigation"],
+                    "kisan": ["farmer", "agriculture", "crop"],
+                    "health": ["medical", "hospital", "ayushman", "insurance", "treatment"],
+                    "house": ["awas", "housing", "home", "shelter", "kutcha"],
+                    "housing": ["awas", "house", "home"],
+                    "girl": ["woman", "women", "daughter", "beti", "sukanya", "maternity"],
+                    "daughter": ["sukanya", "girl", "women", "education"],
+                    "pension": ["elderly", "senior", "old age", "retirement"],
+                }
+                expanded_terms = set(raw_tokens)
+                for tok in raw_tokens:
+                    for syn in synonym_map.get(tok, []):
+                        expanded_terms.add(syn)
+
+                scored_candidates = []
+                for s in all_schemes:
+                    haystack = " ".join([
+                        str(s.get("name") or ""),
+                        str(s.get("sector") or ""),
+                        str(s.get("category") or ""),
+                        str(s.get("short_description") or ""),
+                        str(s.get("eligible_audience") or ""),
+                        " ".join(s.get("tags") or []),
+                    ]).lower()
+                    score = sum(1 for term in expanded_terms if term in haystack)
+                    if score > 0:
+                        scored_candidates.append((score, s))
+
+                scored_candidates.sort(key=lambda pair: pair[0], reverse=True)
+                matched_schemes = [pair[1] for pair in scored_candidates[:3]]
+
+                if matched_schemes:
+                    recommendations = [
+                        {
+                            "id": s["public_id"],
+                            "name": s["name"],
+                            "sector": s["sector"],
+                            "shortDescription": s["short_description"],
+                            "financialBenefit": s["financial_benefit"],
+                            "officialUrl": s["official_url"],
+                            "schemeVersion": 1,
+                            "contentLanguage": plan.detected_language,
+                        }
+                        for s in matched_schemes
+                    ]
+                    names = ", ".join(s["name"] for s in matched_schemes)
+                    if plan.is_live_ai and plan.direct_reply:
+                        reply_text = plan.direct_reply
+                    elif plan.detected_language == "hi":
+                        reply_text = f"आपके प्रश्न के आधार पर ये संबंधित सरकारी योजनाएं मिली हैं: {names}। किसी भी योजना की पात्रता जांचने के लिए उसका नाम पूछें।"
+                    elif plan.detected_language == "hinglish":
+                        reply_text = f"Aapke sawal ke hisab se yeh sarkari yojanaayein mili hain: {names}. Kisi bhi yojana ki eligibility check karne ke liye uska naam poochein."
+                    else:
+                        reply_text = f"Based on your query, here are relevant government schemes: {names}. Ask about any of these to check your eligibility."
+                elif plan.direct_reply:
+                    reply_text = plan.direct_reply
+                elif plan.detected_language == "hi":
+                    reply_text = "मुझे आपके प्रश्न से मेल खाने वाली कोई विशिष्ट योजना नहीं मिली। कृपया अधिक जानकारी दें या योजना कैटलॉग देखें।"
+                elif plan.detected_language == "hinglish":
+                    reply_text = "Mujhe aapke sawal se match karne wali koi specific yojana nahi mili. Kripya thoda aur detail batayein ya Schemes page dekhein."
                 else:
-                    names = ", ".join(s["name"] for s in top_schemes)
-                    reply_text = f"Welcome to BENEFO! Here are prominent government schemes that may help you: {names}. Ask me about any scheme to check your deterministic eligibility."
+                    reply_text = "I couldn't find a direct scheme match for that query in the current catalog. Try mentioning a specific sector (e.g., education, scholarship, agriculture, health, housing) or browse the Schemes page."
             else:
                 reply_text = plan.direct_reply or "I am here to assist with official government schemes and eligibility checks."
 
@@ -371,7 +568,7 @@ async def voice_chat(
                     'bot', %s, %s, 'completed', %s,
                     %s, %s, now()
                 );
-            """, (bot_msg_id, user_id, conv_id, conv_epoch, next_seq + 1, plan.detected_language, reply_text, bot_op_id, user_msg_id, json.dumps(grounding_payload)))
+            """, (bot_msg_id, user_id, conv_id, conv_epoch, next_seq + 1, db_lang, reply_text, bot_op_id, user_msg_id, json.dumps(grounding_payload)))
 
             # 9. Update conversation version and sequence
             new_version = conv_version + 1
@@ -403,6 +600,161 @@ async def voice_chat(
                 "missingProfileInformation": missing_profile_info,
                 "suggestedProfileUpdates": suggestions,
             }
+
+
+@router.post("/transcribe")
+async def transcribe_speech(
+    request: Request,
+    current_user: Optional[Any] = Depends(get_optional_user),
+):
+    """
+    Transcribes recorded browser audio (WebM/WAV/MP3) into text using Gemini multimodal audio
+    so the widget places the transcript in the input box for user verification.
+    """
+    import httpx
+
+    s = get_settings()
+    if not s.GEMINI_API_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "ASR_UNCONFIGURED",
+                "message": "GEMINI_API_KEY is not configured for speech transcription.",
+                "retryable": False,
+            },
+        )
+
+    content_type_header = request.headers.get("content-type", "")
+    body_bytes = await request.body()
+    if not body_bytes or "multipart/form-data" not in content_type_header:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": "AUDIO_REQUIRED", "message": "Multipart audio upload is required."},
+        )
+
+    form_data = parse_multipart_body(body_bytes, content_type_header)
+    audio_bytes = form_data.get("file_bytes") or b""
+    mime_type = (form_data.get("content_type") or "audio/webm").split(";")[0].strip()
+    lang_raw = (form_data.get("language") or "en").strip().lower()
+    lang = "hi" if lang_raw.startswith("hi") or lang_raw == "hinglish" else "en"
+
+    if not audio_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": "EMPTY_AUDIO", "message": "No audio data was received."},
+        )
+
+    b64_audio = base64.b64encode(audio_bytes).decode("ascii")
+    lang_label = "Hindi (or Hinglish in Devanagari/Latin as spoken)" if lang == "hi" else "English"
+    prompt = (
+        f"Transcribe the exact speech in this audio clip in {lang_label}. "
+        "Return ONLY valid JSON with a single key 'transcript' containing the spoken text (empty string if silent). "
+        "Do not add explanations or extra commentary."
+    )
+
+    model = s.GEMINI_MODEL or "gemini-2.5-flash"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={s.GEMINI_API_KEY}"
+    payload = {
+        "contents": [
+            {
+                "role": "user",
+                "parts": [
+                    {"text": prompt},
+                    {"inlineData": {"mimeType": mime_type, "data": b64_audio}},
+                ],
+            }
+        ],
+        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.0},
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            resp = await client.post(url, json=payload)
+        if resp.status_code != 200:
+            logger.warning("Gemini ASR error %s: %s", resp.status_code, resp.text[:200])
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail={"code": "ASR_FAILED", "message": "Unable to transcribe audio right now.", "retryable": True},
+            )
+        data = resp.json()
+        raw_text = data["candidates"][0]["content"]["parts"][0]["text"]
+        parsed = json.loads(raw_text)
+        transcript = str(parsed.get("transcript") or "").strip()
+        return {
+            "success": True,
+            "transcript": transcript,
+            "language": lang,
+            "provider": "gemini-asr",
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Transcription failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "ASR_FAILED", "message": "Unable to transcribe audio right now.", "retryable": True},
+        )
+
+
+@router.post("/synthesize")
+async def synthesize_speech(
+    payload: SynthesizeRequest,
+    current_user: Optional[Any] = Depends(get_optional_user),
+):
+    """
+    Synthesizes spoken MP3 audio for the BENEFO widget using Edge Neural TTS.
+    """
+    try:
+        import edge_tts
+    except ImportError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "code": "TTS_UNAVAILABLE",
+                "message": "edge-tts is not installed on the backend server.",
+                "retryable": False,
+            },
+        )
+
+    lang_raw = (payload.language or "en").strip().lower()
+    lang = "hi" if lang_raw.startswith("hi") or lang_raw == "hinglish" else "en"
+    voice_name = "hi-IN-SwaraNeural" if lang == "hi" else "en-IN-NeerjaNeural"
+
+    clean_text = payload.text.strip()
+    if not clean_text:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"code": "EMPTY_TEXT", "message": "Text is required for speech synthesis."},
+        )
+
+    try:
+        communicate = edge_tts.Communicate(clean_text, voice=voice_name)
+        audio_chunks = []
+        async for chunk in communicate.stream():
+            if chunk.get("type") == "audio" and chunk.get("data"):
+                audio_chunks.append(chunk["data"])
+        audio_bytes = b"".join(audio_chunks)
+        if not audio_bytes:
+            raise RuntimeError("Empty audio stream returned from TTS provider.")
+
+        encoded = base64.b64encode(audio_bytes).decode("ascii")
+        return {
+            "success": True,
+            "audio": encoded,
+            "mimeType": "audio/mpeg",
+            "language": lang,
+            "provider": "edge-tts",
+        }
+    except Exception as exc:
+        logger.warning("TTS synthesis failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "code": "TTS_FAILED",
+                "message": "Unable to generate spoken audio right now.",
+                "retryable": True,
+            },
+        )
 
 
 @router.get("/conversations")

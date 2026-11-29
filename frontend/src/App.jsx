@@ -4,6 +4,7 @@ import { AuthProvider } from './context/AuthContext';
 import { ProfileProvider } from './context/ProfileContext';
 import { DocumentProvider } from './context/DocumentContext';
 import { VoiceProvider } from './context/VoiceContext';
+import SchemeSahayakHost from './components/layout/SchemeSahayakHost';
 import AppRoutes from './routes/AppRoutes';
 
 export default function App() {
@@ -14,6 +15,7 @@ export default function App() {
           <DocumentProvider>
             <VoiceProvider>
               <AppRoutes />
+              <SchemeSahayakHost />
             </VoiceProvider>
           </DocumentProvider>
         </ProfileProvider>

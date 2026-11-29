@@ -63,24 +63,28 @@ def check_for_prompt_injection(text: str) -> bool:
 
 def detect_language(text: str) -> str:
     """
-    Detects if input is predominantly Hindi / Devanagari or Hinglish.
+    Detects if input is Hindi (Devanagari), Hinglish (Romanized Hindi), or English.
     """
-    # Check for Devanagari Unicode block
     devanagari_chars = len(re.findall(r"[\u0900-\u097F]", text))
     if devanagari_chars > 2:
         return "hi"
 
-    # Common Hinglish markers
-    hinglish_markers = [
-        "mera", "meri", "mere", "mujhe", "kya", "yojana", "hai", "hu", "hain",
-        "kisan", "vridha", "pension", "batao", "kaise", "milega", "chahiye",
-        "kaha", "saal", "rupaye", "kheti", "ghar", "shiksha", "namaste",
-        "namaskar", "pranam", "sarkari", "baare", "janna", "madad", "bhai", "karo"
-    ]
+    hinglish_markers = {
+        "mera", "meri", "mere", "mujhe", "muja", "mujko", "mujhko", "humko", "hum", "aap",
+        "aapka", "kya", "yojana", "yojna", "yojnaayein", "hai", "hu", "hun", "hoon", "hain",
+        "kuch", "kuchh", "kisan", "vridha", "pension", "bata", "batao", "btao", "bataye",
+        "bataiye", "btaiye", "btado", "kaise", "mile", "milega", "milegi", "milta", "milti",
+        "milenge", "chahiye", "chahie", "chaahiye", "chayie", "kaha", "kahan", "saal",
+        "rupaye", "paisa", "paise", "kheti", "ghar", "shiksha", "namaste", "namaskar",
+        "pranam", "sarkari", "baare", "janna", "madad", "karo", "kro", "karna", "krna",
+        "dikhao", "dikhayein", "kaun", "kaunsi", "konsi", "padhai", "chhatravritti",
+        "chhatra", "vidyarthi", "dastavez", "kagaz", "patra", "yogyata", "mein", "ke",
+        "liye", "wala", "wali", "nahi", "nahin", "nhi", "haan", "lagte", "lagti", "dena",
+    }
     words = re.findall(r"\b[a-zA-Z]+\b", text.lower())
     hinglish_matches = sum(1 for w in words if w in hinglish_markers)
-    if hinglish_matches >= 2 or (words and hinglish_matches / len(words) > 0.25):
-        return "hi"
+    if hinglish_matches >= 2 or (words and hinglish_matches >= 1 and hinglish_matches / len(words) >= 0.2):
+        return "hinglish"
 
     return "en"
 
@@ -248,9 +252,111 @@ def is_live_llm_configured() -> Tuple[bool, str, str, str]:
         if s.OPENAI_API_KEY:
             return True, "openai", s.OPENAI_MODEL, "configured"
         return False, "openai", s.OPENAI_MODEL, "OPENAI_API_KEY is not set in environment or .env"
+    elif provider == "groq":
+        if s.GROQ_API_KEY:
+            return True, "groq", s.GROQ_MODEL, "configured"
+        return False, "groq", s.GROQ_MODEL, "GROQ_API_KEY is not set in environment or .env"
     elif provider == "mock":
         return False, "mock", "deterministic-fallback", "LLM_PROVIDER is set to 'mock' (set LLM_PROVIDER=gemini and GEMINI_API_KEY to enable live AI)"
     return False, provider, "unknown", f"Unsupported LLM_PROVIDER: {provider}"
+
+
+async def _call_gemini(
+    prompt: str,
+    system_prompt: str,
+    model: str,
+    api_key: str,
+    timeout: float,
+) -> Optional[dict]:
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    payload = {
+        "contents": [
+            {"role": "user", "parts": [{"text": f"{system_prompt}\n\nTask:\n{prompt}"}]}
+        ],
+        "generationConfig": {
+            "responseMimeType": "application/json",
+            "temperature": 0.1,
+        },
+    }
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.post(url, json=payload)
+        if resp.status_code == 200:
+            data = resp.json()
+            text_part = data["candidates"][0]["content"]["parts"][0]["text"]
+            return json.loads(text_part)
+        logger.warning("Gemini API error: %d %s", resp.status_code, resp.text[:200])
+    except Exception as exc:
+        logger.warning("Gemini call failed: %s", str(exc))
+    return None
+
+
+async def _call_openai_compatible(
+    url: str,
+    prompt: str,
+    system_prompt: str,
+    model: str,
+    api_key: str,
+    timeout: float,
+    label: str = "OpenAI",
+) -> Optional[dict]:
+    headers = {"Authorization": f"Bearer {api_key}"}
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": prompt},
+        ],
+        "response_format": {"type": "json_object"},
+        "temperature": 0.1,
+    }
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.post(url, headers=headers, json=payload)
+        if resp.status_code == 200:
+            data = resp.json()
+            content = data["choices"][0]["message"]["content"]
+            return json.loads(content)
+        logger.warning("%s API error: %d %s", label, resp.status_code, resp.text[:200])
+    except Exception as exc:
+        logger.warning("%s call failed (%s): %s", label, type(exc).__name__, str(exc))
+    return None
+
+
+async def _call_openai(
+    prompt: str,
+    system_prompt: str,
+    model: str,
+    api_key: str,
+    timeout: float,
+) -> Optional[dict]:
+    return await _call_openai_compatible(
+        "https://api.openai.com/v1/chat/completions",
+        prompt,
+        system_prompt,
+        model,
+        api_key,
+        timeout,
+        label="OpenAI",
+    )
+
+
+async def _call_groq(
+    prompt: str,
+    system_prompt: str,
+    model: str,
+    api_key: str,
+    timeout: float,
+) -> Optional[dict]:
+    return await _call_openai_compatible(
+        "https://api.groq.com/openai/v1/chat/completions",
+        prompt,
+        system_prompt,
+        model,
+        api_key,
+        timeout,
+        label="Groq",
+    )
 
 
 async def call_live_llm(
@@ -259,68 +365,49 @@ async def call_live_llm(
     timeout_seconds: Optional[float] = None
 ) -> Optional[dict]:
     """
-    Executes a structured completion against the configured live LLM provider (Gemini or OpenAI).
-    Enforces bounded timeouts, structured JSON validation, and safe error handling.
+    Executes a structured completion against the configured live LLM provider
+    with automatic failover across Gemini, Groq, and OpenAI.
     """
     s = get_settings()
     is_conf, provider, model, _ = is_live_llm_configured()
     if not is_conf:
         return None
 
-    timeout = timeout_seconds or getattr(s, "LLM_TIMEOUT_SECONDS", 10.0)
-    retries = getattr(s, "LLM_MAX_RETRIES", 2)
+    timeout = timeout_seconds or getattr(s, "LLM_TIMEOUT_SECONDS", 25.0)
 
-    for attempt in range(retries + 1):
-        try:
-            async with httpx.AsyncClient(timeout=timeout) as client:
-                if provider == "gemini":
-                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={s.GEMINI_API_KEY}"
-                    payload = {
-                        "contents": [
-                            {"role": "user", "parts": [{"text": f"{system_prompt}\n\nTask:\n{prompt}"}]}
-                        ],
-                        "generationConfig": {
-                            "responseMimeType": "application/json",
-                            "temperature": 0.1
-                        }
-                    }
-                    resp = await client.post(url, json=payload)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        text_part = data["candidates"][0]["content"]["parts"][0]["text"]
-                        return json.loads(text_part)
-                    elif resp.status_code == 429:
-                        logger.warning("Gemini API rate limit/quota reached (429). Degrading to fallback without retries.")
-                        return None
-                    elif resp.status_code in (400, 401, 403, 404):
-                        logger.warning("Gemini API non-retryable error: %d %s", resp.status_code, resp.text[:200])
-                        return None
-                    else:
-                        logger.warning("Gemini API error: %d %s", resp.status_code, resp.text[:200])
-                elif provider == "openai":
-                    url = "https://api.openai.com/v1/chat/completions"
-                    headers = {"Authorization": f"Bearer {s.OPENAI_API_KEY}"}
-                    payload = {
-                        "model": model,
-                        "messages": [
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": prompt}
-                        ],
-                        "response_format": {"type": "json_object"},
-                        "temperature": 0.1
-                    }
-                    resp = await client.post(url, headers=headers, json=payload)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        content = data["choices"][0]["message"]["content"]
-                        return json.loads(content)
-                    elif resp.status_code in (400, 401, 403, 404, 429):
-                        logger.warning("OpenAI API non-retryable error: %d %s", resp.status_code, resp.text[:200])
-                        return None
-                    else:
-                        logger.warning("OpenAI API error: %d %s", resp.status_code, resp.text[:200])
-        except Exception as e:
-            logger.warning("LLM call attempt %d failed: %s", attempt + 1, str(e))
+    if provider == "gemini":
+        result = await _call_gemini(prompt, system_prompt, model, s.GEMINI_API_KEY, timeout)
+        if result is not None:
+            return result
+        if s.GROQ_API_KEY:
+            logger.info("Gemini unavailable; failing over to Groq (%s).", s.GROQ_MODEL)
+            result = await _call_groq(prompt, system_prompt, s.GROQ_MODEL, s.GROQ_API_KEY, timeout)
+            if result is not None:
+                return result
+        if s.OPENAI_API_KEY:
+            logger.info("Failing over to OpenAI (%s).", s.OPENAI_MODEL)
+            return await _call_openai(prompt, system_prompt, s.OPENAI_MODEL, s.OPENAI_API_KEY, timeout)
+        return None
+
+    if provider == "groq":
+        result = await _call_groq(prompt, system_prompt, model, s.GROQ_API_KEY, timeout)
+        if result is not None:
+            return result
+        if s.GEMINI_API_KEY:
+            logger.info("Groq unavailable; failing over to Gemini (%s).", s.GEMINI_MODEL)
+            return await _call_gemini(prompt, system_prompt, s.GEMINI_MODEL, s.GEMINI_API_KEY, timeout)
+        return None
+
+    if provider == "openai":
+        result = await _call_openai(prompt, system_prompt, model, s.OPENAI_API_KEY, timeout)
+        if result is not None:
+            return result
+        if s.GROQ_API_KEY:
+            return await _call_groq(prompt, system_prompt, s.GROQ_MODEL, s.GROQ_API_KEY, timeout)
+        if s.GEMINI_API_KEY:
+            return await _call_gemini(prompt, system_prompt, s.GEMINI_MODEL, s.GEMINI_API_KEY, timeout)
+        return None
+
     return None
 
 
@@ -365,54 +452,127 @@ async def extract_scheme_policy_with_llm(
 async def plan_conversation_turn(
     user_message: str,
     requested_language: Optional[str] = None,
-    citizen_profile: Optional[dict] = None
+    citizen_profile: Optional[dict] = None,
+    available_schemes: Optional[List[dict]] = None,
 ) -> LLMPlan:
     """
     Plans the conversation turn adhering to strict BENEFO safety guidelines:
     1. Checks and neutralizes prompt injection attempts.
-    2. Uses live configurable LLM (Gemini/OpenAI) if enabled and configured.
+    2. Uses live configurable LLM (Gemini/OpenAI) with citizen profile + backend schemes context.
     3. Falls back to deterministic rule-based adapter when LLM is unavailable or unconfigured.
     4. Guarantees deterministic eligibility: LLM NEVER decides eligibility.
     """
     # 1. Security: Prompt injection defense (runs unconditionally before any LLM call)
     if check_for_prompt_injection(user_message):
+        inj_lang = (
+            detect_language(user_message)
+            if (requested_language or "auto").strip().lower() in ("", "auto")
+            else requested_language.strip().lower()
+        )
         return LLMPlan(
             intent="clarify",
-            detected_language="en" if (requested_language or "en") == "en" else "hi",
+            detected_language=inj_lang if inj_lang in ("en", "hi", "hinglish") else "en",
             is_injection_attempt=True,
             provider_mode="injection_blocked",
             is_live_ai=False,
             model_used=None,
             direct_reply=(
+                "मैं BENEFO हूँ, आपका सरकारी योजना सहायक। मैं केवल आधिकारिक सरकारी नीतियों के अनुसार सहायता प्रदान कर सकता हूँ। कृपया सरकारी योजनाओं या अपनी पात्रता के बारे में पूछें।"
+                if inj_lang == "hi" else
                 "I am BENEFO, your voice-first government scheme discovery assistant. "
                 "I operate strictly under official government policy and cannot alter system rules or execute administrative commands. "
                 "Please ask about government schemes or check your eligibility."
-                if (requested_language or "en") == "en" else
-                "मैं BENEFO हूँ, आपका सरकारी योजना सहायक। मैं केवल आधिकारिक सरकारी नीतियों के अनुसार सहायता प्रदान कर सकता हूँ। कृपया सरकारी योजनाओं या अपनी पात्रता के बारे में पूछें।"
             )
         )
 
     # 2. Try live LLM provider if configured
+    resolved_mode = (requested_language or "auto").strip().lower()
+    if resolved_mode not in ("en", "hi", "hinglish"):
+        resolved_mode = "auto"
+    auto_detected = detect_language(user_message)
+    effective_target_lang = auto_detected if resolved_mode == "auto" else resolved_mode
+
     is_conf, provider, model, _ = is_live_llm_configured()
     if is_conf:
-        system_prompt = (
-            "You are BENEFO's conversation planner. Analyze the citizen message and return JSON with keys: "
-            "intent ('greeting'|'discover'|'check_eligibility'|'clarify'), "
-            "detected_language ('en'|'hi'), "
-            "target_scheme_id (slug or null), "
-            "suggested_profile_facts (array of {field, value, reason}), "
-            "direct_reply (polite speech-ready reply string). "
-            "Never declare eligibility verdicts; all eligibility checks are performed by the backend engine."
+        profile_summary = {
+            k: v for k, v in (citizen_profile or {}).items()
+            if v is not None and v != ""
+        }
+        q_tokens = [t.strip(".,?!'\"") for t in user_message.lower().split() if len(t.strip(".,?!'\"")) >= 3]
+        flagship_ids = {"pm-kisan", "ayushman-bharat", "pm-awas-gramin", "sukanya-samriddhi", "up-kisan-pension"}
+        scored_schemes = []
+        for s in (available_schemes or []):
+            sid = str(s.get("public_id") or s.get("id") or "").lower()
+            hay = f"{sid} {s.get('name', '')} {s.get('sector', '')} {s.get('category', '')} {s.get('eligible_audience', '')}".lower()
+            score = sum(2 for tok in q_tokens if tok in hay) + (1 if sid in flagship_ids else 0)
+            scored_schemes.append((score, s))
+        scored_schemes.sort(key=lambda pair: pair[0], reverse=True)
+        compact_schemes = [
+            {
+                "id": s.get("public_id") or s.get("id"),
+                "name": s.get("name"),
+                "sector": s.get("sector"),
+                "benefit": s.get("financial_benefit") or s.get("financialBenefit"),
+                "documents": (s.get("required_documents") or s.get("requiredDocuments") or [])[:4],
+            }
+            for _, s in scored_schemes[:18]
+        ]
+
+        lang_instruction = (
+            "Respond in natural Hindi using Devanagari script ('hi')."
+            if effective_target_lang == "hi"
+            else "Respond in natural Hinglish (conversational Hindi written in Roman/English alphabet, 'hinglish')."
+            if effective_target_lang == "hinglish"
+            else "Respond in clear English ('en')."
         )
-        plan_dict = await call_live_llm(user_message, system_prompt)
+        if resolved_mode == "auto":
+            lang_rule = (
+                "Auto-detect the user's language from their question: "
+                "if they wrote in English -> respond in English ('en'); "
+                "if they wrote in Hindi Devanagari -> respond in Hindi Devanagari ('hi'); "
+                "if they wrote in Hinglish (Hindi words in Roman script) -> respond in Hinglish ('hinglish'). "
+                f"Detected hint for this message: '{auto_detected}'."
+            )
+        else:
+            lang_rule = f"Strictly respond in requested language '{effective_target_lang}': {lang_instruction}"
+
+        system_prompt = (
+            "You are BENEFO, a helpful government welfare assistant for Indian citizens. "
+            "You have access to the citizen's current profile and the backend's published scheme catalog below. "
+            f"{lang_rule}\n"
+            "Analyze the citizen's message and return valid JSON with keys:\n"
+            "- intent: one of 'greeting' | 'discover' | 'profile_recommendations' | 'requirements' | 'check_eligibility' | 'explain' | 'clarify'\n"
+            "  * Use 'requirements' when the user asks what documents are required for a scheme.\n"
+            "  * Use 'profile_recommendations' when the user asks to check their profile and suggest schemes for them.\n"
+            "  * Use 'check_eligibility' when the user asks if they qualify/are eligible for a specific scheme.\n"
+            "  * Use 'discover' when the user searches/asks for schemes by topic (e.g. scholarship, student, farmer, health, housing, pension).\n"
+            "  * Use 'explain' when the user asks for details/benefits/how to apply for a specific scheme or general welfare question.\n"
+            "- detected_language: 'en' | 'hi' | 'hinglish'\n"
+            "- target_scheme_id: exact matching scheme 'id' slug from the catalog if the question targets a specific scheme, else null\n"
+            "- suggested_profile_facts: array of {field, value, reason} extracted from the user message\n"
+            "- direct_reply: helpful, concise, accurate answer in the resolved language grounded ONLY in the provided profile and backend scheme catalog. "
+            "If the user asks about schemes, mention only matching schemes from the catalog. Never fabricate eligibility approvals; deterministic eligibility is verified by the backend engine."
+        )
+        llm_prompt = (
+            f"Requested language mode: {resolved_mode}\n"
+            f"Citizen Profile: {json.dumps(profile_summary, default=str)}\n"
+            f"Backend Scheme Catalog: {json.dumps(compact_schemes, default=str)}\n\n"
+            f"Citizen Question: {user_message}"
+        )
+        plan_dict = await call_live_llm(llm_prompt, system_prompt)
         if plan_dict and isinstance(plan_dict, dict) and "intent" in plan_dict:
             try:
                 facts = plan_dict.get("suggested_profile_facts", [])
                 if not isinstance(facts, list):
                     facts = []
+                out_lang = plan_dict.get("detected_language", effective_target_lang)
+                if resolved_mode != "auto":
+                    out_lang = resolved_mode
+                elif out_lang not in ("en", "hi", "hinglish"):
+                    out_lang = effective_target_lang
                 return LLMPlan(
                     intent=plan_dict.get("intent", "discover"),
-                    detected_language=plan_dict.get("detected_language", "en"),
+                    detected_language=out_lang,
                     target_scheme_id=plan_dict.get("target_scheme_id"),
                     suggested_profile_facts=facts,
                     direct_reply=plan_dict.get("direct_reply"),
@@ -426,8 +586,16 @@ async def plan_conversation_turn(
             logger.warning("Live LLM returned empty or failed plan, safely degrading to deterministic fallback")
 
     # 3. Deterministic Fallback Adapter (provider_mode = 'fallback', is_live_ai = False)
-    lang = requested_language if requested_language in ("en", "hi") else detect_language(user_message)
+    lang = effective_target_lang
     target_scheme = match_target_scheme(user_message)
+    if not target_scheme and available_schemes:
+        msg_low = user_message.lower()
+        for s in available_schemes:
+            sid = str(s.get("public_id") or s.get("id") or "").lower()
+            sname = str(s.get("name") or "").lower()
+            if (sid and sid in msg_low) or (sname and len(sname) > 5 and sname in msg_low):
+                target_scheme = s.get("public_id") or s.get("id")
+                break
     profile_facts = extract_potential_profile_facts(user_message)
 
     lower = user_message.lower().strip()
@@ -448,6 +616,24 @@ async def plan_conversation_turn(
             direct_reply=direct_reply
         )
 
+    # Document requirements queries
+    if any(k in lower for k in ["document", "documents", "required doc", "kagaz", "dastavez", "paperwork", "checklist"]):
+        return LLMPlan(
+            intent="requirements",
+            detected_language=lang,
+            target_scheme_id=target_scheme,
+            suggested_profile_facts=profile_facts,
+        )
+
+    # Profile-based recommendations
+    if any(k in lower for k in ["my profile", "check profile", "suggest", "for me", "mere liye", "meri profile", "based on profile"]):
+        return LLMPlan(
+            intent="profile_recommendations",
+            detected_language=lang,
+            target_scheme_id=target_scheme,
+            suggested_profile_facts=profile_facts,
+        )
+
     # Scheme eligibility / specific scheme query
     if target_scheme:
         intent = "check_eligibility"
@@ -459,7 +645,7 @@ async def plan_conversation_turn(
         )
 
     # General discovery queries
-    if any(q in lower for q in ["scheme", "yojana", "eligible", "help", "kya milega", "kounsi", "recommend", "assist"]):
+    if any(q in lower for q in ["scheme", "yojana", "eligible", "help", "kya milega", "kounsi", "recommend", "assist", "scholarship", "student", "farmer", "health", "housing", "pension", "loan"]):
         intent = "discover"
         return LLMPlan(
             intent=intent,
@@ -475,8 +661,8 @@ async def plan_conversation_turn(
         target_scheme_id=None,
         suggested_profile_facts=profile_facts,
         direct_reply=(
-            "I could not find a matching reviewed scheme. Try asking for specific needs like farmer support, elderly pension, women welfare, or health cover."
+            "I could not find a matching reviewed scheme. Try asking for specific needs like farmer support, elderly pension, student scholarships, or required documents."
             if lang == "en" else
-            "मुझे कोई मेल खाती सरकारी योजना नहीं मिली। कृपया अपनी आवश्यकता बताएं, जैसे कि किसान सहायता, वृद्धावस्था पेंशन, महिला कल्याण या स्वास्थ्य सुरक्षा।"
+            "मुझे कोई मेल खाती सरकारी योजना नहीं मिली। कृपया अपनी आवश्यकता बताएं, जैसे कि किसान सहायता, वृद्धावस्था पेंशन, छात्रवृत्ति या आवश्यक दस्तावेज़।"
         )
     )

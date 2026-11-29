@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useProfile } from '../context/ProfileContext';
 import {
   User,
@@ -7,26 +7,36 @@ import {
   Briefcase,
   ShieldCheck,
   Save,
-  CheckCircle2,
-  AlertCircle
+  AlertCircle,
 } from 'lucide-react';
 
 export default function ProfilePage() {
-  const { profile, updateProfile, completionScore } = useProfile();
+  const { profile, updateProfile, completionScore, loading, saving, error } = useProfile();
   const [formData, setFormData] = useState({ ...profile });
-  const [activeTab, setActiveTab] = useState("personal");
+  const [activeTab, setActiveTab] = useState('personal');
+
+  useEffect(() => {
+    setFormData({ ...profile });
+  }, [profile]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]: type === 'checkbox' ? checked : value
+      [name]:
+        type === 'checkbox'
+          ? checked
+          : type === 'number'
+            ? value === ''
+              ? ''
+              : Number(value)
+            : value,
     }));
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    updateProfile(formData);
+    await updateProfile(formData);
   };
 
   return (
@@ -57,6 +67,17 @@ export default function ProfilePage() {
           </div>
         </div>
       </div>
+
+      {/* Error Banner */}
+      {error && (
+        <div
+          role="alert"
+          className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       {/* Tabs Navigation */}
       <div className="flex border-b border-slate-200 bg-white rounded-2xl p-1 shadow-xs overflow-x-auto">
@@ -388,10 +409,11 @@ export default function ProfilePage() {
           </button>
           <button
             type="submit"
-            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-violet-600 hover:bg-violet-700 shadow-md shadow-purple-500/20 transition-all"
+            disabled={loading || saving}
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-violet-600 hover:bg-violet-700 disabled:opacity-60 shadow-md shadow-purple-500/20 transition-all"
           >
             <Save className="w-4 h-4" />
-            <span>Save Profile Information</span>
+            <span>{saving ? 'Saving...' : 'Save Profile Information'}</span>
           </button>
         </div>
       </form>

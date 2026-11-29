@@ -32,7 +32,7 @@ export default function AppLayout() {
               </button>
             </div>
             <div className="flex-1 overflow-y-auto" onClick={() => setMobileSidebarOpen(false)}>
-              <Sidebar />
+              <Sidebar mobile={true} />
             </div>
           </div>
         </div>
@@ -42,9 +42,9 @@ export default function AppLayout() {
       <div className="flex-1 flex flex-col min-w-0 min-h-screen">
         <AppNavbar onToggleMobileSidebar={() => setMobileSidebarOpen(true)} />
 
-        {/* Global Toast Alert */}
+        {/* Global Toast Alert — positioned cleanly below navbar so it never collides with the bottom-right chatbot launcher */}
         {toastMessage && (
-          <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-2xl animate-in slide-in-from-bottom-3 duration-200">
+          <div className="fixed top-24 right-4 sm:right-6 z-[60] flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold shadow-2xl animate-in slide-in-from-top-3 duration-200">
             <CheckCircle className="w-4 h-4 text-emerald-400" />
             <span>{toastMessage}</span>
           </div>
