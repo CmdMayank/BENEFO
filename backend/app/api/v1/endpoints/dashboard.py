@@ -113,6 +113,8 @@ async def get_dashboard(
                 SELECT state, count(*)
                 FROM benefo.documents
                 WHERE user_id = %s
+                  AND deleted_at IS NULL
+                  AND state <> 'deletion_pending'
                 GROUP BY state;
             """, (current_user.id,))
             for d_state, count in cur.fetchall():

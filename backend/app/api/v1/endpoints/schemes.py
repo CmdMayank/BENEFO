@@ -153,7 +153,10 @@ async def get_scheme(scheme_id: str):
 
 
 @router.get("/schemes/{scheme_id}/document-checklist")
-async def get_document_checklist(scheme_id: str):
+async def get_document_checklist(
+    scheme_id: str,
+    current_user: Optional[AuthenticatedUser] = Depends(get_optional_user),
+):
     with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
@@ -169,17 +172,39 @@ async def get_document_checklist(scheme_id: str):
             if not rows:
                 raise ResourceNotFoundException(f"Checklist for scheme '{scheme_id}' not found.")
 
-    requirements = [
-        {
-            "id": str(r[0]),
-            "position": r[1],
-            "label": r[2],
-            "documentTypeCodes": r[3],
-            "mandatory": r[4],
-            "status": "pending_upload",
-        }
-        for r in rows
-    ]
+    # Cross-reference user documents if authenticated
+    user_docs_by_type = {}
+    if current_user:
+        with get_db_connection(user_id=str(current_user.id)) as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT document_type, state, id, name
+                    FROM benefo.documents
+                    WHERE user_id = %s AND deleted_at IS NULL AND state <> 'deletion_pending';
+                """, (current_user.id,))
+                for dt, st, d_id, d_name in cur.fetchall():
+                    user_docs_by_type[dt] = {"id": str(d_id), "name": d_name, "state": st}
+
+    requirements = []
+    for r in rows:
+        r_id, pos, label, doc_type_codes, mandatory = r
+        status_val = "pending_upload"
+        matched_doc = None
+        for code in (doc_type_codes or []):
+            if code in user_docs_by_type:
+                matched_doc = user_docs_by_type[code]
+                status_val = "verified" if matched_doc["state"] == "extracted" else matched_doc["state"]
+                break
+
+        requirements.append({
+            "id": str(r_id),
+            "position": pos,
+            "label": label,
+            "documentTypeCodes": doc_type_codes,
+            "mandatory": mandatory,
+            "status": status_val,
+            "matchedDocument": matched_doc,
+        })
 
     return {
         "success": True,

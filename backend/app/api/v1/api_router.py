@@ -1,5 +1,17 @@
 from fastapi import APIRouter
-from app.api.v1.endpoints import auth, candidates, dashboard, health, ingestion, profile, schemes, voice
+from app.api.v1.endpoints import (
+    auth,
+    candidates,
+    dashboard,
+    documents,
+    health,
+    ingestion,
+    notifications,
+    profile,
+    schemes,
+    settings,
+    voice,
+)
 
 api_router = APIRouter()
 
@@ -16,3 +28,8 @@ api_router.include_router(dashboard.router, tags=["dashboard"])
 api_router.include_router(ingestion.router, tags=["ingestion"])
 api_router.include_router(candidates.router, tags=["admin-candidates"])
 api_router.include_router(voice.router, tags=["voice"])
+
+# Document Vault, Notifications and User Preferences (Sprint 4)
+api_router.include_router(documents.router, tags=["documents"])
+api_router.include_router(notifications.router, tags=["notifications"])
+api_router.include_router(settings.router, tags=["settings"])

@@ -16,6 +16,10 @@ from typing import Optional
 from app.core.config import get_settings
 from app.core.db import get_db_connection
 from app.core.ingestion import run_full_ingestion
+from app.core.notifications import (
+    generate_document_expiry_notifications,
+    generate_scheme_match_and_missing_doc_notifications,
+)
 
 logger = logging.getLogger("benefo.scheduler")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -48,12 +52,26 @@ class IngestionScheduler:
         except Exception as e:
             logger.warning("Error recovering stale leases: %s", e)
 
+    async def generate_scheduled_notifications(self):
+        """Scans active citizen profiles to generate document expiry and advisory notifications."""
+        try:
+            with get_db_connection(role="benefo_worker") as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT user_id FROM benefo.profiles LIMIT 100;")
+                    user_ids = [r[0] for r in cur.fetchall()]
+
+            for u_id in user_ids:
+                generate_document_expiry_notifications(str(u_id))
+        except Exception as e:
+            logger.warning("Error generating scheduled notifications: %s", e)
+
     async def run_single_iteration(self, live_fetch: bool = False, include_discovery: bool = True) -> dict:
-        """Executes a single coordinated ingestion run with lease recovery."""
+        """Executes a single coordinated ingestion run with lease recovery and notification processing."""
         await self.recover_stale_leases()
         logger.info("Triggering scheduled ingestion cycle (live_fetch=%s, include_discovery=%s)...", live_fetch, include_discovery)
         result = await run_full_ingestion(live_fetch=live_fetch, include_discovery=include_discovery)
         logger.info("Ingestion cycle finished: %s", result.get("status") or result.get("success"))
+        await self.generate_scheduled_notifications()
         return result
 
     async def run_scheduler_loop(
